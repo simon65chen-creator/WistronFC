@@ -4,9 +4,9 @@ A lightweight, single-file web clone of **Wistron Compare** built with pure HTML
 
 ## Features
 - **Text Compare**: Side-by-side LCS-based diff with line-level and character-level inline highlighting.
-- **Bilingual UI (`中 / EN`)**: Quick language toggle button on the right side of the toolbar supporting Traditional Chinese and English (persisted via `localStorage`).
+- **Trilingual UI (`繁體中文 / 简体中文 / English`)**: Quick language selector on the right side of the toolbar supporting Traditional Chinese, Simplified Chinese, and English (persisted via `localStorage`).
 - **Drag & Drop Compare (Files & Folders)**: Drag 1 file/folder onto the left or right half of the window, or drag 2 files/folders together to load both sides and compare instantly in Text Compare or Folder Compare.
-- **Bi-directional Merge**: Copy individual diff lines (`→` / `←`) or copy the entire file between panes.
+- **Bi-directional Merge & Move Selection**: Copy individual diff lines (`→` / `←`), or highlight any text and click the center **`→` / `←`** buttons (in both View Mode and Edit Mode) to move selected text directly to the opposite pane.
 - **Overview Minimap**: Visual diff marker bar on the left edge with click-to-jump navigation.
 - **Folder Compare**: Load local folders via `Browse Folder...`, view comparison symbols (`=`, `≠`, `<`, `>`), and double-click any file to open it in Text Compare.
 - **Keyboard Shortcuts**:
@@ -20,3 +20,6 @@ A lightweight, single-file web clone of **Wistron Compare** built with pure HTML
 3. Go to **Settings** → **Pages**.
 4. Under **Build and deployment** → **Source**, select **Deploy from a branch**, choose `main` and `/ (root)`, then click **Save**.
 5. Wait ~1 minute and open `https://<your-username>.github.io/<repo-name>/`.
+
+## Contact
+- **Email**: Simon_YC_Chen@wistron.com

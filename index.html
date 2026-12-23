@@ -148,6 +148,18 @@
     flex: 1; font-family: Consolas, monospace; font-size: 12.5px; line-height: 18px;
     padding: 6px; border: 1px solid var(--border-color); resize: none; white-space: pre;
   }
+  .edit-mid-bar {
+    width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; background: var(--bg-main); flex-shrink: 0;
+  }
+  .transfer-btn {
+    width: 34px; height: 34px; border: 1px solid #8eb4d9; border-radius: 4px;
+    background: #eef5fc; color: #0d47a1; font-size: 16px; font-weight: bold;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .transfer-btn:hover { background: #cce0ff; border-color: #1976d2; }
+  .transfer-btn:active { background: #b8d3ef; transform: translateY(1px); }
 
   /* Folder Compare Layout */
   .folder-table-wrap { flex: 1; overflow: auto; background: #fff; }
@@ -218,7 +230,7 @@
   <div class="menu-item" onclick="toggleEditMode()">Edit</div>
   <div class="menu-item" onclick="nextDiff()">Search</div>
   <div class="menu-item" onclick="setFilter('all')">View</div>
-  <div class="menu-item" onclick="alert('WebCompare - Wistron Compare Web Edition\\nDeployed cleanly as a static site for GitHub Pages.\\nShortcuts:\\nF7: Next Diff\\nShift+F7: Previous Diff\\nCtrl+E: Toggle Edit Mode')">Help</div>
+  <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
 </div>
 
 <div class="toolbar">
@@ -230,13 +242,19 @@
   <button class="tb-btn" onclick="nextDiff()" title="F7">▼ Next Diff</button>
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
+  <button class="tb-btn" id="btnTbMoveR" onclick="moveSelection('r')" title="將圈選文字向右移動">→ 移至右側</button>
+  <button class="tb-btn" id="btnTbMoveL" onclick="moveSelection('l')" title="將圈選文字向左移動">← 移至左側</button>
   <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All to Right</button>
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
   <div class="tb-sep"></div>
   <button class="tb-btn" onclick="downloadSide('left')">💾 Save Left</button>
   <button class="tb-btn" id="btnSaveRight" onclick="downloadSide('right')">💾 儲存右側</button>
   <div class="tb-spacer"></div>
-  <button class="lang-btn" id="btnLang" onclick="toggleLanguage()" title="Switch Language / 切換語言">中 / EN</button>
+  <select class="lang-btn" id="langSelect" onchange="applyLanguage(this.value)" title="Switch Language / 切換語言 / 切换语言">
+    <option value="zh">繁體中文</option>
+    <option value="zh-CN">简体中文</option>
+    <option value="en">English</option>
+  </select>
 </div>
 
 <div class="tabbar">
@@ -271,6 +289,10 @@
     <div class="edit-container" id="editView">
       <div class="edit-pane">
         <textarea id="leftEditor"></textarea>
+      </div>
+      <div class="edit-mid-bar">
+        <button class="transfer-btn" id="btnMoveSelRight" onclick="moveSelection('r')" title="將左側圈選文字移動到右側 (Move selected text to right)">→</button>
+        <button class="transfer-btn" id="btnMoveSelLeft" onclick="moveSelection('l')" title="將右側圈選文字移動到左側 (Move selected text to left)">←</button>
       </div>
       <div class="edit-pane">
         <textarea id="rightEditor"></textarea>
@@ -691,6 +713,79 @@ document.addEventListener('keydown', e => {
 });
 
 
+
+// Move selected text between Left and Right panes
+function moveSelection(dir) {
+  if (isEditMode) {
+    const srcEl = document.getElementById(dir === 'r' ? 'leftEditor' : 'rightEditor');
+    const dstEl = document.getElementById(dir === 'r' ? 'rightEditor' : 'leftEditor');
+    const start = srcEl.selectionStart;
+    const end = srcEl.selectionEnd;
+    if (start === end) {
+      alert(dir === 'r' ? I18N[currentLang].alertSelLeft : I18N[currentLang].alertSelRight);
+      return;
+    }
+    const selected = srcEl.value.slice(start, end);
+    // Remove from source
+    srcEl.value = srcEl.value.slice(0, start) + srcEl.value.slice(end);
+    // Insert at destination cursor position (or end if none)
+    const dstStart = dstEl.selectionStart ?? dstEl.value.length;
+    const dstEnd = dstEl.selectionEnd ?? dstStart;
+    dstEl.value = dstEl.value.slice(0, dstStart) + selected + dstEl.value.slice(dstEnd);
+    dstEl.focus();
+    dstEl.setSelectionRange(dstStart, dstStart + selected.length);
+    leftText = document.getElementById('leftEditor').value;
+    rightText = document.getElementById('rightEditor').value;
+  } else {
+    // View Mode: check if user highlighted text inside a diff cell or has an active diff row
+    const sel = window.getSelection();
+    const selStr = sel ? sel.toString() : '';
+    if (selStr && selStr.length > 0) {
+      const anchorTd = sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement).closest('td') : null;
+      const tr = anchorTd ? anchorTd.closest('tr') : null;
+      if (tr && tr.dataset.idx !== undefined) {
+        const idx = parseInt(tr.dataset.idx, 10);
+        const row = diffRows[idx];
+        if (row) {
+          const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
+          const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
+          if (dir === 'r' && row.lNum !== null) {
+            aLines[row.lNum - 1] = aLines[row.lNum - 1].replace(selStr, '');
+            if (row.rNum !== null) {
+              bLines[row.rNum - 1] = bLines[row.rNum - 1] + selStr;
+            } else {
+              bLines.push(selStr);
+            }
+            leftText = aLines.join('\n');
+            rightText = bLines.join('\n');
+            sel.removeAllRanges();
+            renderDiff();
+            return;
+          } else if (dir === 'l' && row.rNum !== null) {
+            bLines[row.rNum - 1] = bLines[row.rNum - 1].replace(selStr, '');
+            if (row.lNum !== null) {
+              aLines[row.lNum - 1] = aLines[row.lNum - 1] + selStr;
+            } else {
+              aLines.push(selStr);
+            }
+            leftText = aLines.join('\n');
+            rightText = bLines.join('\n');
+            sel.removeAllRanges();
+            renderDiff();
+            return;
+          }
+        }
+      }
+    }
+    // Fallback: if no partial text is selected, act on the currently active diff row
+    if (currentDiffPos >= 0 && diffIndices[currentDiffPos] !== undefined) {
+      copyRow(diffIndices[currentDiffPos], dir);
+    } else {
+      alert(I18N[currentLang].alertSelAny);
+    }
+  }
+}
+
 // Drag & Drop support for BOTH files and folders (Text Compare & Folder Compare)
 function loadFileObject(file, side) {
   if (!file) return;
@@ -859,9 +954,10 @@ document.addEventListener('drop', async e => {
   }
 });
 
-// Bilingual I18N (Traditional Chinese & English)
+// Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
   zh: {
+    htmlLang: "zh-Hant",
     title: "WebCompare - Wistron Compare 網頁版",
     menu: ["工作階段", "編輯", "搜尋", "檢視", "說明"],
     btnAll: "全部",
@@ -870,6 +966,8 @@ const I18N = {
     btnPrev: "▲ 上一差異",
     btnNext: "▼ 下一差異",
     btnEdit: "✎ 編輯模式",
+    btnMoveR: "→ 移至右側",
+    btnMoveL: "← 移至左側",
     btnCopyR: "→ 全部複製到右側",
     btnCopyL: "← 全部複製到左側",
     btnSaveL: "💾 儲存左側",
@@ -887,9 +985,51 @@ const I18N = {
     diffs: "處差異",
     modeView: "檢視模式",
     modeEdit: "編輯模式 (再次點擊「編輯模式」重新比對)",
-    helpText: "WebCompare - Wistron Compare 網頁版\n純靜態部署，適用於 GitHub Pages。\n\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式"
+    helpText: "WebCompare - Wistron Compare 網頁版\n純靜態部署，適用於 GitHub Pages。\n\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\n\n聯絡信箱：Simon_YC_Chen@wistron.com",
+    moveSelLeftTitle: "將右側圈選文字移動到左側",
+    moveSelRightTitle: "將左側圈選文字移動到右側",
+    alertSelLeft: "請先在左側編輯區圈選要移動的文字！",
+    alertSelRight: "請先在右側編輯區圈選要移動的文字！",
+    alertSelAny: "請先圈選要移動的文字，或先用「下一差異 (F7)」選取差異列！"
+  },
+  "zh-CN": {
+    htmlLang: "zh-Hans",
+    title: "WebCompare - Wistron Compare 网页版",
+    menu: ["会话", "编辑", "搜索", "视图", "帮助"],
+    btnAll: "全部",
+    btnDiff: "差异",
+    btnSame: "相同",
+    btnPrev: "▲ 上一差异",
+    btnNext: "▼ 下一差异",
+    btnEdit: "✎ 编辑模式",
+    btnMoveR: "→ 移至右侧",
+    btnMoveL: "← 移至左侧",
+    btnCopyR: "→ 全部复制到右侧",
+    btnCopyL: "← 全部复制到左侧",
+    btnSaveL: "💾 保存左侧",
+    btnSaveR: "💾 保存右侧",
+    tabText: "📄 文本比较",
+    tabFolder: "📁 文件夹比较",
+    browseFile: "浏览...",
+    browseFolder: "浏览文件夹...",
+    colLeft: "左侧文件 / 文件夹",
+    colCmp: "状态",
+    colRight: "右侧文件 / 文件夹",
+    dropLeft: "放开以加载至左侧 (Left Pane)",
+    dropRight: "放开以加载至右侧 (Right Pane)",
+    dropSub: "支持文件或文件夹！一次拖入 2 个会自动分别加载左 / 右两侧",
+    diffs: "处差异",
+    modeView: "查看模式",
+    modeEdit: "编辑模式 (再次点击「编辑模式」重新比较)",
+    helpText: "WebCompare - Wistron Compare 网页版\n纯静态部署，适用于 GitHub Pages。\n\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\n\n联系邮箱：Simon_YC_Chen@wistron.com",
+    moveSelLeftTitle: "将右侧选中文字移动到左侧",
+    moveSelRightTitle: "将左侧选中文字移动到右侧",
+    alertSelLeft: "请先在左侧编辑区选中要移动的文字！",
+    alertSelRight: "请先在右侧编辑区选中要移动的文字！",
+    alertSelAny: "请先选中要移动的文字，或先用「下一差异 (F7)」选取差异行！"
   },
   en: {
+    htmlLang: "en",
     title: "WebCompare - Wistron Compare Web Edition",
     menu: ["Session", "Edit", "Search", "View", "Help"],
     btnAll: "All",
@@ -898,6 +1038,8 @@ const I18N = {
     btnPrev: "▲ Prev Diff",
     btnNext: "▼ Next Diff",
     btnEdit: "✎ Edit Mode",
+    btnMoveR: "→ Move to Right",
+    btnMoveL: "← Move to Left",
     btnCopyR: "→ Copy All to Right",
     btnCopyL: "← Copy All to Left",
     btnSaveL: "💾 Save Left",
@@ -915,18 +1057,28 @@ const I18N = {
     diffs: "difference(s)",
     modeView: "View Mode",
     modeEdit: "Edit Mode (Click Edit Mode again to re-compare)",
-    helpText: "WebCompare - Wistron Compare Web Edition\nDeployed cleanly as a static site for GitHub Pages.\n\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode"
+    helpText: "WebCompare - Wistron Compare Web Edition\nDeployed cleanly as a static site for GitHub Pages.\n\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\n\nContact: Simon_YC_Chen@wistron.com",
+    moveSelLeftTitle: "Move selected text from Right to Left",
+    moveSelRightTitle: "Move selected text from Left to Right",
+    alertSelLeft: "Please select text in the Left pane first!",
+    alertSelRight: "Please select text in the Right pane first!",
+    alertSelAny: "Please select text to move, or press F7 to select a diff row first!"
   }
 };
 
 let currentLang = localStorage.getItem("webcompare_lang") || "zh";
+if (!I18N[currentLang]) currentLang = "zh";
 
 function applyLanguage(lang) {
+  if (!I18N[lang]) lang = "zh";
   currentLang = lang;
   localStorage.setItem("webcompare_lang", lang);
   const t = I18N[lang];
   document.title = t.title;
-  document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+  document.documentElement.lang = t.htmlLang;
+
+  const sel = document.getElementById("langSelect");
+  if (sel && sel.value !== lang) sel.value = lang;
 
   const menus = document.querySelectorAll(".menubar .menu-item");
   t.menu.forEach((label, i) => { if (menus[i]) menus[i].textContent = label; });
@@ -935,14 +1087,19 @@ function applyLanguage(lang) {
   document.getElementById("btnFilterDiff").textContent = t.btnDiff;
   document.getElementById("btnFilterSame").textContent = t.btnSame;
   document.getElementById("btnEdit").textContent = t.btnEdit;
+  if (document.getElementById("btnTbMoveR")) document.getElementById("btnTbMoveR").textContent = t.btnMoveR;
+  if (document.getElementById("btnTbMoveL")) document.getElementById("btnTbMoveL").textContent = t.btnMoveL;
   document.getElementById("btnSaveRight").textContent = t.btnSaveR;
 
   const tbBtns = document.querySelectorAll(".toolbar .tb-btn");
   if (tbBtns[3]) tbBtns[3].textContent = t.btnPrev;
   if (tbBtns[4]) tbBtns[4].textContent = t.btnNext;
-  if (tbBtns[6]) tbBtns[6].textContent = t.btnCopyR;
-  if (tbBtns[7]) tbBtns[7].textContent = t.btnCopyL;
-  if (tbBtns[8]) tbBtns[8].textContent = t.btnSaveL;
+  if (tbBtns[8]) tbBtns[8].textContent = t.btnCopyR;
+  if (tbBtns[9]) tbBtns[9].textContent = t.btnCopyL;
+  if (tbBtns[10]) tbBtns[10].textContent = t.btnSaveL;
+
+  if (document.getElementById("btnMoveSelRight")) document.getElementById("btnMoveSelRight").title = t.moveSelRightTitle;
+  if (document.getElementById("btnMoveSelLeft")) document.getElementById("btnMoveSelLeft").title = t.moveSelLeftTitle;
 
   document.getElementById("tab-text").textContent = t.tabText;
   document.getElementById("tab-folder").textContent = t.tabFolder;
@@ -960,11 +1117,6 @@ function applyLanguage(lang) {
   zsubs.forEach(s => s.textContent = t.dropSub);
 
   document.getElementById("statusMode").textContent = isEditMode ? t.modeEdit : t.modeView;
-  document.getElementById("btnLang").textContent = lang === "zh" ? "中 / EN" : "EN / 中";
-}
-
-function toggleLanguage() {
-  applyLanguage(currentLang === "zh" ? "en" : "zh");
 }
 
 // Init
