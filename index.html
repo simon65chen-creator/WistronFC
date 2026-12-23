@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WebCompare - Wistron Compare Web Edition</title>
+<title>Wistron Document Compare Web Edition</title>
 <style>
   :root {
     --bg-main: #f0f0f0;
@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.18</div>
+  <div class="app-version" id="appVersionBadge">V1.00.20</div>
 </div>
 
 <div class="toolbar">
@@ -452,13 +452,12 @@ function copySelection(dir) {
     const lineStart = srcVal.lastIndexOf('\n', start - 1) + 1;
     let lineEnd = srcVal.indexOf('\n', end);
     if (lineEnd === -1) lineEnd = srcVal.length;
-    const fullLineText = srcVal.slice(lineStart, lineEnd);
+    const fullLines = srcVal.slice(lineStart, lineEnd).split('\n');
 
     // Replace the full line(s) at the corresponding line index in destination
     const srcLineIdx = srcVal.slice(0, lineStart).split('\n').length - 1;
     const dstLines = dstEl.value.split('\n');
-    const selectedLineCount = fullLineText.split('\n').length;
-    dstLines.splice(srcLineIdx, selectedLineCount, ...fullLineText.split('\n'));
+    dstLines.splice(srcLineIdx, fullLines.length, ...fullLines);
     dstEl.value = dstLines.join('\n');
 
     leftText = document.getElementById('leftEditor').value;
@@ -471,22 +470,31 @@ function copySelection(dir) {
       alert(I18N[currentLang].alertCopySelAny);
       return;
     }
-    const anchorTd = sel.anchorNode
-      ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement).closest('td')
-      : null;
-    const tr = anchorTd ? anchorTd.closest('tr') : null;
-    if (!tr || tr.dataset.idx === undefined) {
-      return;
+
+    // Helper: get row index from a DOM node
+    function getRowIdxFromNode(node) {
+      if (!node) return null;
+      const el = node.nodeType === 1 ? node : node.parentElement;
+      const tr = el ? el.closest('tr[data-idx]') : null;
+      return tr ? parseInt(tr.dataset.idx, 10) : null;
     }
-    const idx = parseInt(tr.dataset.idx, 10);
-    const row = diffRows[idx];
-    if (!row) return;
+
+    // Collect ALL rows touched by the selection (supports multi-line drag selection)
+    let startIdx = getRowIdxFromNode(sel.anchorNode);
+    let endIdx = getRowIdxFromNode(sel.focusNode);
+
+    if (startIdx === null && endIdx === null) return;
+    if (startIdx === null) startIdx = endIdx;
+    if (endIdx === null) endIdx = startIdx;
+
+    const minIdx = Math.min(startIdx, endIdx);
+    const maxIdx = Math.max(startIdx, endIdx);
 
     pushUndoState();
     const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
     const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
 
-    // Helper: find the exact target line index in the opposite file based on surrounding mapped rows
+    // Helper: find the exact target insertion index in the opposite file
     function findInsertIndex(rowIdx, targetKey) {
       for (let k = rowIdx - 1; k >= 0; k--) {
         if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey];
@@ -497,29 +505,48 @@ function copySelection(dir) {
       return 0;
     }
 
-    if (dir === 'r') {
-      // ALWAYS take the FULL source line from the left side
-      if (row.lNum === null) return;
-      const fullLine = aLines[row.lNum - 1];
-      if (row.rNum !== null) {
-        bLines[row.rNum - 1] = fullLine;
+    // Apply from BOTTOM to TOP (descending index) so earlier splice offsets never shift
+    const ops = [];
+    for (let idx = minIdx; idx <= maxIdx; idx++) {
+      const row = diffRows[idx];
+      if (!row) continue;
+      if (dir === 'r') {
+        if (row.lNum === null) continue;
+        const fullLine = aLines[row.lNum - 1];
+        if (row.rNum !== null) {
+          ops.push({ type: 'replace', pos: row.rNum - 1, text: fullLine });
+        } else {
+          ops.push({ type: 'insert', pos: findInsertIndex(idx, 'rNum'), text: fullLine });
+        }
       } else {
-        const insertIdx = findInsertIndex(idx, 'rNum');
-        bLines.splice(insertIdx, 0, fullLine);
+        if (row.rNum === null) continue;
+        const fullLine = bLines[row.rNum - 1];
+        if (row.lNum !== null) {
+          ops.push({ type: 'replace', pos: row.lNum - 1, text: fullLine });
+        } else {
+          ops.push({ type: 'insert', pos: findInsertIndex(idx, 'lNum'), text: fullLine });
+        }
       }
-      rightText = bLines.join('\n');
-    } else {
-      // ALWAYS take the FULL source line from the right side
-      if (row.rNum === null) return;
-      const fullLine = bLines[row.rNum - 1];
-      if (row.lNum !== null) {
-        aLines[row.lNum - 1] = fullLine;
-      } else {
-        const insertIdx = findInsertIndex(idx, 'lNum');
-        aLines.splice(insertIdx, 0, fullLine);
-      }
-      leftText = aLines.join('\n');
     }
+
+    // Sort descending by position; for same position, process replace before insert
+    ops.sort((x, y) => y.pos - x.pos || (x.type === 'insert' ? -1 : 1));
+
+    const targetLines = dir === 'r' ? bLines : aLines;
+    for (const op of ops) {
+      if (op.type === 'replace') {
+        targetLines[op.pos] = op.text;
+      } else {
+        targetLines.splice(op.pos, 0, op.text);
+      }
+    }
+
+    if (dir === 'r') {
+      rightText = targetLines.join('\n');
+    } else {
+      leftText = targetLines.join('\n');
+    }
+
     sel.removeAllRanges();
     renderDiff();
   }
@@ -1061,13 +1088,13 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.18";
+const APP_VERSION = "V1.00.20";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
   zh: {
     htmlLang: "zh-Hant",
-    title: "WebCompare - Wistron Compare 網頁版",
+    title: "緯創文件比對網頁版",
     menu: ["工作階段", "編輯", "搜尋", "檢視", "說明"],
     btnAll: "全部",
     btnDiff: "差異",
@@ -1098,11 +1125,11 @@ const I18N = {
     diffs: "處差異",
     modeView: "檢視模式",
     modeEdit: "編輯模式 (再次點擊「編輯模式」重新比對)",
-    helpText: `WebCompare - Wistron Compare 網頁版 (${APP_VERSION})\n純靜態部署，適用於 GitHub Pages。\n\n版本：${APP_VERSION}\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\nCtrl+Z：回到上一步驟\n\n聯絡信箱：Simon_YC_Chen@wistron.com`
+    helpText: `緯創文件比對網頁版 (${APP_VERSION})\n純靜態部署，適用於 GitHub Pages。\n\n版本：${APP_VERSION}\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\nCtrl+Z：回到上一步驟\n\n聯絡信箱：Simon_YC_Chen@wistron.com`
   },
   "zh-CN": {
     htmlLang: "zh-Hans",
-    title: "WebCompare - Wistron Compare 网页版",
+    title: "纬创文件比对网页版",
     menu: ["会话", "编辑", "搜索", "视图", "帮助"],
     btnAll: "全部",
     btnDiff: "差异",
@@ -1133,11 +1160,11 @@ const I18N = {
     diffs: "处差异",
     modeView: "查看模式",
     modeEdit: "编辑模式 (再次点击「编辑模式」重新比较)",
-    helpText: `WebCompare - Wistron Compare 网页版 (${APP_VERSION})\n纯静态部署，适用于 GitHub Pages。\n\n版本：${APP_VERSION}\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\nCtrl+Z：返回上一步\n\n联系邮箱：Simon_YC_Chen@wistron.com`
+    helpText: `纬创文件比对网页版 (${APP_VERSION})\n纯静态部署，适用于 GitHub Pages。\n\n版本：${APP_VERSION}\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\nCtrl+Z：返回上一步\n\n联系邮箱：Simon_YC_Chen@wistron.com`
   },
   en: {
     htmlLang: "en",
-    title: "WebCompare - Wistron Compare Web Edition",
+    title: "Wistron Document Compare Web Edition",
     menu: ["Session", "Edit", "Search", "View", "Help"],
     btnAll: "All",
     btnDiff: "Diffs",
@@ -1168,7 +1195,7 @@ const I18N = {
     diffs: "difference(s)",
     modeView: "View Mode",
     modeEdit: "Edit Mode (Click Edit Mode again to re-compare)",
-    helpText: `WebCompare - Wistron Compare Web Edition (${APP_VERSION})\nDeployed cleanly as a static site for GitHub Pages.\n\nVersion: ${APP_VERSION}\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\nCtrl+Z: Undo last edit/copy\n\nContact: Simon_YC_Chen@wistron.com`
+    helpText: `Wistron Document Compare Web Edition (${APP_VERSION})\nDeployed cleanly as a static site for GitHub Pages.\n\nVersion: ${APP_VERSION}\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\nCtrl+Z: Undo last edit/copy\n\nContact: Simon_YC_Chen@wistron.com`
   }
 };
 
