@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.14</div>
+  <div class="app-version" id="appVersionBadge">V1.00.15</div>
 </div>
 
 <div class="toolbar">
@@ -478,7 +478,7 @@ function copySelection(dir) {
           else bLines.push(selStr);
           rightText = bLines.join('\n');
         } else {
-          if (row.lNum !== null) aLines[row.lNum - 1] = aLines[row.lNum - 1] + selStr;
+          if (row.lNum !== null) aLines[row.lNum - 1] = selStr;
           else aLines.push(selStr);
           leftText = aLines.join('\n');
         }
@@ -1032,7 +1032,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.14";
+const APP_VERSION = "V1.00.15";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
