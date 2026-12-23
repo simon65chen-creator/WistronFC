@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.23</div>
+  <div class="app-version" id="appVersionBadge">V1.00.24</div>
 </div>
 
 <div class="toolbar">
@@ -552,7 +552,12 @@ function copySelection(dir) {
     const row = diffRows[idx];
     if (!row) continue;
     if (dir === 'r') {
-      if (row.lNum === null) continue;
+      if (row.lNum === null) {
+        if (row.rNum !== null) {
+          ops.push({ type: 'delete', pos: row.rNum - 1 });
+        }
+        continue;
+      }
       const fullLine = aLines[row.lNum - 1];
       if (row.rNum !== null) {
         ops.push({ type: 'replace', pos: row.rNum - 1, text: fullLine });
@@ -560,7 +565,12 @@ function copySelection(dir) {
         ops.push({ type: 'insert', pos: findInsertIndex(idx, 'rNum'), text: fullLine });
       }
     } else {
-      if (row.rNum === null) continue;
+      if (row.rNum === null) {
+        if (row.lNum !== null) {
+          ops.push({ type: 'delete', pos: row.lNum - 1 });
+        }
+        continue;
+      }
       const fullLine = bLines[row.rNum - 1];
       if (row.lNum !== null) {
         ops.push({ type: 'replace', pos: row.lNum - 1, text: fullLine });
@@ -570,13 +580,16 @@ function copySelection(dir) {
     }
   }
 
-  // Sort strictly descending by position; for equal position, replace before insert
-  ops.sort((x, y) => y.pos - x.pos || (x.type === 'replace' ? -1 : 1));
+  // Sort strictly descending by position; for equal position, replace/delete before insert
+  const opOrder = { replace: 0, delete: 1, insert: 2 };
+  ops.sort((x, y) => (y.pos - x.pos) || ((opOrder[x.type] ?? 0) - (opOrder[y.type] ?? 0)));
 
   const targetLines = dir === 'r' ? bLines : aLines;
   for (const op of ops) {
     if (op.type === 'replace') {
       targetLines[op.pos] = op.text;
+    } else if (op.type === 'delete') {
+      targetLines.splice(op.pos, 1);
     } else {
       targetLines.splice(op.pos, 0, op.text);
     }
@@ -1117,7 +1130,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.23";
+const APP_VERSION = "V1.00.24";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {

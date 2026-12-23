@@ -1,4 +1,4 @@
-# 緯創文件比對網頁版 (Wistron Document Compare Web Edition) - V1.00.23
+# 緯創文件比對網頁版 (Wistron Document Compare Web Edition) - V1.00.24
 
 A lightweight, single-file web clone of **Wistron Compare** built with pure HTML, CSS, and JavaScript. Designed to be deployed directly on **GitHub Pages** with zero build tools or backend required.
 
