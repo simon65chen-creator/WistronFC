@@ -53,6 +53,12 @@
   .tb-btn:hover { background: var(--btn-hover); border-color: #8eb4d9; }
   .tb-btn.active { background: var(--btn-active); border-color: #5b9bd5; font-weight: 600; }
   .tb-sep { width: 1px; height: 22px; background: #bdbdbd; margin: 0 4px; }
+  .tb-spacer { flex: 1; }
+  .lang-btn {
+    padding: 3px 10px; border: 1px solid #8eb4d9; border-radius: 3px;
+    background: #eef5fc; color: #0d47a1; font-weight: 600; font-size: 12px; cursor: pointer;
+  }
+  .lang-btn:hover { background: #d5e5f5; }
 
   /* Tabs */
   .tabbar {
@@ -171,9 +177,41 @@
     display: flex; justify-content: space-between; align-items: center;
   }
   .sb-group { display: flex; gap: 16px; }
+
+  /* Drag & Drop Overlay */
+  .drop-overlay {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(25, 118, 210, 0.14); backdrop-filter: blur(2px);
+    pointer-events: none;
+  }
+  .drop-overlay.active { display: flex; }
+  .drop-zone-half {
+    flex: 1; margin: 14px; border: 3px dashed #1976d2; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.88);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700; color: #0d47a1; transition: background 0.15s, border-color 0.15s;
+  }
+  .drop-zone-half.highlight {
+    background: rgba(227, 242, 253, 0.96); border-color: #0b57d0; transform: scale(1.005);
+  }
+  .drop-zone-sub { font-size: 13px; font-weight: 400; color: #444; margin-top: 8px; }
+  .path-group.drag-over .path-input {
+    border-color: #1976d2; background: #e3f2fd; box-shadow: 0 0 0 2px rgba(25,118,210,0.25);
+  }
 </style>
 </head>
 <body>
+
+<div class="drop-overlay" id="dropOverlay">
+  <div class="drop-zone-half" id="dropZoneLeft">
+    <div>放開以載入至左側 (Left Pane)</div>
+    <div class="drop-zone-sub">若一次拖入 2 個檔案，會自動分別載入左 / 右兩側</div>
+  </div>
+  <div class="drop-zone-half" id="dropZoneRight">
+    <div>放開以載入至右側 (Right Pane)</div>
+    <div class="drop-zone-sub">若一次拖入 2 個檔案，會自動分別載入左 / 右兩側</div>
+  </div>
+</div>
 
 <div class="menubar">
   <div class="menu-item" onclick="switchTab('text')">Session</div>
@@ -196,7 +234,9 @@
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
   <div class="tb-sep"></div>
   <button class="tb-btn" onclick="downloadSide('left')">💾 Save Left</button>
-  <button class="tb-btn" onclick="downloadSide('right')">💾 Save Right</button>
+  <button class="tb-btn" id="btnSaveRight" onclick="downloadSide('right')">💾 儲存右側</button>
+  <div class="tb-spacer"></div>
+  <button class="lang-btn" id="btnLang" onclick="toggleLanguage()" title="Switch Language / 切換語言">中 / EN</button>
 </div>
 
 <div class="tabbar">
@@ -650,7 +690,194 @@ document.addEventListener('keydown', e => {
   }
 });
 
+
+// Drag & Drop support for comparing two files directly
+function loadFileObject(file, side) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (side === 'left') {
+      leftText = reader.result;
+      document.getElementById('leftPath').value = file.name;
+    } else {
+      rightText = reader.result;
+      document.getElementById('rightPath').value = file.name;
+    }
+    if (isEditMode) syncEditors();
+    switchTab('text');
+    renderDiff();
+  };
+  reader.readAsText(file);
+}
+
+let dragCounter = 0;
+const overlay = document.getElementById('dropOverlay');
+const zoneLeft = document.getElementById('dropZoneLeft');
+const zoneRight = document.getElementById('dropZoneRight');
+
+function isFileDrag(e) {
+  return e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+}
+
+document.addEventListener('dragenter', e => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragCounter++;
+  overlay.classList.add('active');
+});
+
+document.addEventListener('dragover', e => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  const isLeft = e.clientX < window.innerWidth / 2;
+  zoneLeft.classList.toggle('highlight', isLeft);
+  zoneRight.classList.toggle('highlight', !isLeft);
+});
+
+document.addEventListener('dragleave', e => {
+  if (!isFileDrag(e)) return;
+  dragCounter--;
+  if (dragCounter <= 0) {
+    dragCounter = 0;
+    overlay.classList.remove('active');
+    zoneLeft.classList.remove('highlight');
+    zoneRight.classList.remove('highlight');
+  }
+});
+
+document.addEventListener('drop', e => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragCounter = 0;
+  overlay.classList.remove('active');
+  zoneLeft.classList.remove('highlight');
+  zoneRight.classList.remove('highlight');
+
+  const files = Array.from(e.dataTransfer.files);
+  if (!files.length) return;
+
+  if (files.length >= 2) {
+    // Automatically load first two files into Left and Right panes
+    loadFileObject(files[0], 'left');
+    loadFileObject(files[1], 'right');
+  } else {
+    // Single file: load into Left or Right based on drop position
+    const targetSide = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
+    loadFileObject(files[0], targetSide);
+  }
+});
+
+
+// Bilingual I18N (Traditional Chinese & English)
+const I18N = {
+  zh: {
+    title: "WebCompare - Wistron Compare 網頁版",
+    menu: ["工作階段", "編輯", "搜尋", "檢視", "說明"],
+    btnAll: "全部",
+    btnDiff: "差異",
+    btnSame: "相同",
+    btnPrev: "▲ 上一差異",
+    btnNext: "▼ 下一差異",
+    btnEdit: "✎ 編輯模式",
+    btnCopyR: "→ 全部複製到右側",
+    btnCopyL: "← 全部複製到左側",
+    btnSaveL: "💾 儲存左側",
+    btnSaveR: "💾 儲存右側",
+    tabText: "📄 文字比對",
+    tabFolder: "📁 資料夾比對",
+    browseFile: "瀏覽...",
+    browseFolder: "瀏覽資料夾...",
+    colLeft: "左側檔案 / 資料夾",
+    colCmp: "狀態",
+    colRight: "右側檔案 / 資料夾",
+    dropLeft: "放開以載入至左側 (Left Pane)",
+    dropRight: "放開以載入至右側 (Right Pane)",
+    dropSub: "若一次拖入 2 個檔案，會自動分別載入左 / 右兩側",
+    diffs: "處差異",
+    modeView: "檢視模式",
+    modeEdit: "編輯模式 (再次點擊「編輯模式」重新比對)",
+    helpText: "WebCompare - Wistron Compare 網頁版\n純靜態部署，適用於 GitHub Pages。\n\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式"
+  },
+  en: {
+    title: "WebCompare - Wistron Compare Web Edition",
+    menu: ["Session", "Edit", "Search", "View", "Help"],
+    btnAll: "All",
+    btnDiff: "Diffs",
+    btnSame: "Same",
+    btnPrev: "▲ Prev Diff",
+    btnNext: "▼ Next Diff",
+    btnEdit: "✎ Edit Mode",
+    btnCopyR: "→ Copy All to Right",
+    btnCopyL: "← Copy All to Left",
+    btnSaveL: "💾 Save Left",
+    btnSaveR: "💾 Save Right",
+    tabText: "📄 Text Compare",
+    tabFolder: "📁 Folder Compare",
+    browseFile: "Browse...",
+    browseFolder: "Browse Folder...",
+    colLeft: "Left File / Folder",
+    colCmp: "Cmp",
+    colRight: "Right File / Folder",
+    dropLeft: "Drop to load into Left Pane",
+    dropRight: "Drop to load into Right Pane",
+    dropSub: "Dropping 2 files together loads Left & Right automatically",
+    diffs: "difference(s)",
+    modeView: "View Mode",
+    modeEdit: "Edit Mode (Click Edit Mode again to re-compare)",
+    helpText: "WebCompare - Wistron Compare Web Edition\nDeployed cleanly as a static site for GitHub Pages.\n\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode"
+  }
+};
+
+let currentLang = localStorage.getItem("webcompare_lang") || "zh";
+
+function applyLanguage(lang) {
+  currentLang = lang;
+  localStorage.setItem("webcompare_lang", lang);
+  const t = I18N[lang];
+  document.title = t.title;
+  document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+
+  const menus = document.querySelectorAll(".menubar .menu-item");
+  t.menu.forEach((label, i) => { if (menus[i]) menus[i].textContent = label; });
+
+  document.getElementById("btnFilterAll").textContent = t.btnAll;
+  document.getElementById("btnFilterDiff").textContent = t.btnDiff;
+  document.getElementById("btnFilterSame").textContent = t.btnSame;
+  document.getElementById("btnEdit").textContent = t.btnEdit;
+  document.getElementById("btnSaveRight").textContent = t.btnSaveR;
+
+  const tbBtns = document.querySelectorAll(".toolbar .tb-btn");
+  if (tbBtns[3]) tbBtns[3].textContent = t.btnPrev;
+  if (tbBtns[4]) tbBtns[4].textContent = t.btnNext;
+  if (tbBtns[6]) tbBtns[6].textContent = t.btnCopyR;
+  if (tbBtns[7]) tbBtns[7].textContent = t.btnCopyL;
+  if (tbBtns[8]) tbBtns[8].textContent = t.btnSaveL;
+
+  document.getElementById("tab-text").textContent = t.tabText;
+  document.getElementById("tab-folder").textContent = t.tabFolder;
+
+  const ths = document.querySelectorAll(".folder-table thead th");
+  if (ths[0]) ths[0].textContent = t.colLeft;
+  if (ths[1]) ths[1].textContent = t.colCmp;
+  if (ths[2]) ths[2].textContent = t.colRight;
+
+  const zl = document.querySelector("#dropZoneLeft > div:first-child");
+  const zr = document.querySelector("#dropZoneRight > div:first-child");
+  const zsubs = document.querySelectorAll(".drop-zone-sub");
+  if (zl) zl.textContent = t.dropLeft;
+  if (zr) zr.textContent = t.dropRight;
+  zsubs.forEach(s => s.textContent = t.dropSub);
+
+  document.getElementById("statusMode").textContent = isEditMode ? t.modeEdit : t.modeView;
+  document.getElementById("btnLang").textContent = lang === "zh" ? "中 / EN" : "EN / 中";
+}
+
+function toggleLanguage() {
+  applyLanguage(currentLang === "zh" ? "en" : "zh");
+}
+
 // Init
+applyLanguage(currentLang);
 renderDiff();
 renderFolderCompare();
 </script>
