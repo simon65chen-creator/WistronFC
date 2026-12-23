@@ -35,7 +35,13 @@
   /* Menu & Toolbar */
   .menubar {
     background: #ffffff; border-bottom: 1px solid #d4d4d4;
-    padding: 2px 8px; display: flex; gap: 14px; font-size: 12px; user-select: none;
+    padding: 2px 8px; display: flex; align-items: center; gap: 14px; font-size: 12px; user-select: none;
+  }
+  .menubar-spacer { flex: 1; }
+  .app-version {
+    font-family: Consolas, monospace; font-size: 11.5px; font-weight: 600;
+    color: #0d47a1; background: #eef5fc; border: 1px solid #c5daf0;
+    border-radius: 3px; padding: 1px 7px;
   }
   .menu-item { cursor: pointer; padding: 2px 6px; border-radius: 2px; }
   .menu-item:hover { background: var(--btn-hover); }
@@ -118,18 +124,13 @@
     border-right: 1px solid var(--border-light); user-select: none;
   }
   .code-col {
-    width: calc(50% - 58px);
+    width: calc(50% - 44px);
   }
   .mid-col {
-    width: 32px; text-align: center; background: #eaeaea;
+    width: 4px; text-align: center; background: #eaeaea;
     border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color);
     user-select: none; padding: 0 !important;
   }
-  .copy-arrow {
-    cursor: pointer; display: inline-block; width: 15px; line-height: 16px;
-    font-weight: bold; color: #0055aa; font-size: 11px;
-  }
-  .copy-arrow:hover { background: #cce0ff; color: #002266; }
 
   tr.diff-row td.code-col.changed { background: var(--diff-bg); color: var(--diff-text); }
   tr.diff-row td.code-col.empty { background: var(--orphan-bg); background-image: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(0,0,0,0.04) 4px, rgba(0,0,0,0.04) 8px); }
@@ -220,6 +221,8 @@
   <div class="menu-item" onclick="nextDiff()">Search</div>
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
+  <div class="menubar-spacer"></div>
+  <div class="app-version" id="appVersionBadge">V1.00.11</div>
 </div>
 
 <div class="toolbar">
@@ -235,7 +238,7 @@
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
   <div class="tb-sep"></div>
   <button class="tb-btn" onclick="downloadSide('left')">💾 Save Left</button>
-  <button class="tb-btn" id="btnSaveRight" onclick="downloadSide('right')">💾 儲存右側</button>
+  <button class="tb-btn" id="btnSaveRight" onclick="downloadSide('right')">💾 Save Right</button>
   <div class="tb-spacer"></div>
   <select class="lang-btn" id="langSelect" onchange="applyLanguage(this.value)" title="Switch Language / 切換語言 / 切换语言">
     <option value="zh">繁體中文</option>
@@ -256,13 +259,13 @@
       <div class="path-group">
         <input class="path-input" id="leftPath" value="BIOS_Project_v1/DxeDriver.c" readonly>
         <input type="file" id="leftFileInput" style="display:none" onchange="loadLocalFile(event, 'left')">
-        <button class="browse-btn" onclick="document.getElementById('leftFileInput').click()">Browse...</button>
+        <button class="browse-btn browse-file-btn" onclick="document.getElementById('leftFileInput').click()">Browse...</button>
       </div>
-      <div style="width:32px; text-align:center; font-weight:bold;">⇄</div>
+      <div style="width:12px;"></div>
       <div class="path-group">
         <input class="path-input" id="rightPath" value="BIOS_Project_v2/DxeDriver.c" readonly>
         <input type="file" id="rightFileInput" style="display:none" onchange="loadLocalFile(event, 'right')">
-        <button class="browse-btn" onclick="document.getElementById('rightFileInput').click()">Browse...</button>
+        <button class="browse-btn browse-file-btn" onclick="document.getElementById('rightFileInput').click()">Browse...</button>
       </div>
     </div>
 
@@ -289,13 +292,13 @@
       <div class="path-group">
         <input class="path-input" id="leftFolderPath" value="BIOS_Project_v1/" readonly>
         <input type="file" id="leftDirInput" webkitdirectory directory multiple style="display:none" onchange="loadLocalFolder(event, 'left')">
-        <button class="browse-btn" onclick="document.getElementById('leftDirInput').click()">Browse Folder...</button>
+        <button class="browse-btn browse-folder-btn" onclick="document.getElementById('leftDirInput').click()">Browse Folder...</button>
       </div>
-      <div style="width:32px; text-align:center; font-weight:bold;">⇄</div>
+      <div style="width:12px;"></div>
       <div class="path-group">
         <input class="path-input" id="rightFolderPath" value="BIOS_Project_v2/" readonly>
         <input type="file" id="rightDirInput" webkitdirectory directory multiple style="display:none" onchange="loadLocalFolder(event, 'right')">
-        <button class="browse-btn" onclick="document.getElementById('rightDirInput').click()">Browse Folder...</button>
+        <button class="browse-btn browse-folder-btn" onclick="document.getElementById('rightDirInput').click()">Browse Folder...</button>
       </div>
     </div>
 
@@ -484,9 +487,7 @@ function renderDiff() {
 
     const lCls = row.type === 'diff' ? (row.left === null ? 'code-col empty' : 'code-col changed') : 'code-col';
     const rCls = row.type === 'diff' ? (row.right === null ? 'code-col empty' : 'code-col changed') : 'code-col';
-    const mid = row.type === 'diff'
-      ? `<span class="copy-arrow" title="Copy to right" onclick="copyRow(${idx}, 'r')">→</span><span class="copy-arrow" title="Copy to left" onclick="copyRow(${idx}, 'l')">←</span>`
-      : '';
+    const mid = '';
 
     html += `<tr class="${trClass}" data-idx="${idx}">
       <td class="ln-col">${row.lNum ?? ''}</td>
@@ -865,6 +866,9 @@ document.addEventListener('drop', async e => {
   }
 });
 
+// App Version (increment here to update both top-right badge & Help dialog)
+const APP_VERSION = "V1.00.11";
+
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
   zh: {
@@ -894,7 +898,7 @@ const I18N = {
     diffs: "處差異",
     modeView: "檢視模式",
     modeEdit: "編輯模式 (再次點擊「編輯模式」重新比對)",
-    helpText: "WebCompare - Wistron Compare 網頁版\n純靜態部署，適用於 GitHub Pages。\n\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\n\n聯絡信箱：Simon_YC_Chen@wistron.com"
+    helpText: `WebCompare - Wistron Compare 網頁版 (${APP_VERSION})\n純靜態部署，適用於 GitHub Pages。\n\n版本：${APP_VERSION}\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\n\n聯絡信箱：Simon_YC_Chen@wistron.com`
   },
   "zh-CN": {
     htmlLang: "zh-Hans",
@@ -923,7 +927,7 @@ const I18N = {
     diffs: "处差异",
     modeView: "查看模式",
     modeEdit: "编辑模式 (再次点击「编辑模式」重新比较)",
-    helpText: "WebCompare - Wistron Compare 网页版\n纯静态部署，适用于 GitHub Pages。\n\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\n\n联系邮箱：Simon_YC_Chen@wistron.com"
+    helpText: `WebCompare - Wistron Compare 网页版 (${APP_VERSION})\n纯静态部署，适用于 GitHub Pages。\n\n版本：${APP_VERSION}\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\n\n联系邮箱：Simon_YC_Chen@wistron.com`
   },
   en: {
     htmlLang: "en",
@@ -952,7 +956,7 @@ const I18N = {
     diffs: "difference(s)",
     modeView: "View Mode",
     modeEdit: "Edit Mode (Click Edit Mode again to re-compare)",
-    helpText: "WebCompare - Wistron Compare Web Edition\nDeployed cleanly as a static site for GitHub Pages.\n\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\n\nContact: Simon_YC_Chen@wistron.com"
+    helpText: `WebCompare - Wistron Compare Web Edition (${APP_VERSION})\nDeployed cleanly as a static site for GitHub Pages.\n\nVersion: ${APP_VERSION}\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\n\nContact: Simon_YC_Chen@wistron.com`
   }
 };
 
@@ -965,6 +969,8 @@ function applyLanguage(lang) {
   localStorage.setItem("webcompare_lang", lang);
   const t = I18N[lang];
   document.title = t.title;
+  const verEl = document.getElementById("appVersionBadge");
+  if (verEl) verEl.textContent = APP_VERSION;
   document.documentElement.lang = t.htmlLang;
 
   const sel = document.getElementById("langSelect");
@@ -989,6 +995,9 @@ function applyLanguage(lang) {
 
   document.getElementById("tab-text").textContent = t.tabText;
   document.getElementById("tab-folder").textContent = t.tabFolder;
+
+  document.querySelectorAll(".browse-file-btn").forEach(btn => btn.textContent = t.browseFile);
+  document.querySelectorAll(".browse-folder-btn").forEach(btn => btn.textContent = t.browseFolder);
 
   const ths = document.querySelectorAll(".folder-table thead th");
   if (ths[0]) ths[0].textContent = t.colLeft;
