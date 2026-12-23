@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.15</div>
+  <div class="app-version" id="appVersionBadge">V1.00.16</div>
 </div>
 
 <div class="toolbar">
@@ -473,13 +473,31 @@ function copySelection(dir) {
       const idx = parseInt(tr.dataset.idx, 10);
       const row = diffRows[idx];
       if (row) {
+        // Helper: find the exact target line index in the opposite file based on surrounding mapped rows
+        function findInsertIndex(rowIdx, targetKey) {
+          for (let k = rowIdx - 1; k >= 0; k--) {
+            if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey];
+          }
+          for (let k = rowIdx + 1; k < diffRows.length; k++) {
+            if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey] - 1;
+          }
+          return 0;
+        }
         if (dir === 'r') {
-          if (row.rNum !== null) bLines[row.rNum - 1] = bLines[row.rNum - 1] + selStr;
-          else bLines.push(selStr);
+          if (row.rNum !== null) {
+            bLines[row.rNum - 1] = selStr;
+          } else {
+            const insertIdx = findInsertIndex(idx, 'rNum');
+            bLines.splice(insertIdx, 0, selStr);
+          }
           rightText = bLines.join('\n');
         } else {
-          if (row.lNum !== null) aLines[row.lNum - 1] = selStr;
-          else aLines.push(selStr);
+          if (row.lNum !== null) {
+            aLines[row.lNum - 1] = selStr;
+          } else {
+            const insertIdx = findInsertIndex(idx, 'lNum');
+            aLines.splice(insertIdx, 0, selStr);
+          }
           leftText = aLines.join('\n');
         }
         sel.removeAllRanges();
@@ -1032,7 +1050,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.15";
+const APP_VERSION = "V1.00.16";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
