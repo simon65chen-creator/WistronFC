@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.13</div>
+  <div class="app-version" id="appVersionBadge">V1.00.14</div>
 </div>
 
 <div class="toolbar">
@@ -236,8 +236,8 @@
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
   <button class="tb-btn" id="btnUndo" onclick="undoAction()" title="Ctrl+Z" disabled>↩ Undo</button>
-  <button class="tb-btn" id="btnCopySelLeft" onclick="copySelection('l')" title="Copy selected text to Left">← Copy Selection to Left</button>
-  <button class="tb-btn" id="btnCopySelRight" onclick="copySelection('r')" title="Copy selected text to Right">→ Copy Selection to Right</button>
+  <button class="tb-btn" id="btnCopySelLeft" onclick="copySelection('l')" title="Copy selected text to Left" disabled>← Copy Selection to Left</button>
+  <button class="tb-btn" id="btnCopySelRight" onclick="copySelection('r')" title="Copy selected text to Right" disabled>→ Copy Selection to Right</button>
   <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All to Right</button>
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
   <div class="tb-sep"></div>
@@ -495,6 +495,66 @@ function copySelection(dir) {
   }
 }
 
+
+// Dynamically enable/disable Copy Selection buttons based on which side has selected text
+function updateCopySelectionButtons() {
+  const btnL = document.getElementById('btnCopySelLeft');
+  const btnR = document.getElementById('btnCopySelRight');
+  if (!btnL || !btnR) return;
+
+  let hasLeftSel = false;
+  let hasRightSel = false;
+
+  if (isEditMode) {
+    const leftEl = document.getElementById('leftEditor');
+    const rightEl = document.getElementById('rightEditor');
+    if (leftEl && document.activeElement === leftEl && leftEl.selectionStart !== leftEl.selectionEnd) {
+      hasLeftSel = true;
+    } else if (leftEl && leftEl.selectionStart !== leftEl.selectionEnd && document.activeElement !== rightEl) {
+      hasLeftSel = true;
+    }
+    if (rightEl && document.activeElement === rightEl && rightEl.selectionStart !== rightEl.selectionEnd) {
+      hasRightSel = true;
+    } else if (rightEl && rightEl.selectionStart !== rightEl.selectionEnd && document.activeElement !== leftEl) {
+      hasRightSel = true;
+    }
+  } else {
+    const sel = window.getSelection();
+    const selStr = sel ? sel.toString() : '';
+    if (selStr.length > 0 && sel.anchorNode) {
+      const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+      const td = el ? el.closest('td.code-col') : null;
+      if (td) {
+        const tr = td.closest('tr');
+        if (tr) {
+          const cells = Array.from(tr.querySelectorAll('td'));
+          const colIdx = cells.indexOf(td);
+          // columns: 0=lNum, 1=left code, 2=mid, 3=rNum, 4=right code
+          if (colIdx === 1) hasLeftSel = true;
+          else if (colIdx === 4) hasRightSel = true;
+        }
+      }
+    }
+  }
+
+  // Copy Sel to Left requires RIGHT side text selected; Copy Sel to Right requires LEFT side text selected
+  btnL.disabled = !hasRightSel;
+  btnR.disabled = !hasLeftSel;
+}
+
+document.addEventListener('selectionchange', updateCopySelectionButtons);
+document.addEventListener('mouseup', updateCopySelectionButtons);
+document.addEventListener('keyup', updateCopySelectionButtons);
+['leftEditor', 'rightEditor'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener('select', updateCopySelectionButtons);
+    el.addEventListener('keyup', updateCopySelectionButtons);
+    el.addEventListener('mouseup', updateCopySelectionButtons);
+    el.addEventListener('input', updateCopySelectionButtons);
+  }
+});
+
 // LCS Line Diff
 function computeDiff(aLines, bLines) {
   const m = aLines.length, n = bLines.length;
@@ -596,6 +656,7 @@ function renderDiff() {
   table.innerHTML = html;
   document.getElementById('statusDiffs').textContent = `${diffCount} difference(s)`;
   renderMinimap();
+  updateCopySelectionButtons();
 }
 
 function renderMinimap() {
@@ -971,7 +1032,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.13";
+const APP_VERSION = "V1.00.14";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
