@@ -6,7 +6,7 @@ A lightweight, single-file web clone of **Wistron Compare** built with pure HTML
 - **Text Compare**: Side-by-side LCS-based diff with line-level and character-level inline highlighting.
 - **Trilingual UI (`繁體中文 / 简体中文 / English`)**: Quick language selector on the right side of the toolbar supporting Traditional Chinese, Simplified Chinese, and English (persisted via `localStorage`).
 - **Drag & Drop Compare (Files & Folders)**: Drag 1 file/folder onto the left or right half of the window, or drag 2 files/folders together to load both sides and compare instantly in Text Compare or Folder Compare.
-- **Bi-directional Merge & Move Selection**: Copy individual diff lines (`→` / `←`), or highlight any text and click the center **`→` / `←`** buttons (in both View Mode and Edit Mode) to move selected text directly to the opposite pane.
+- **Bi-directional Merge**: Copy individual diff lines (`→` / `←`) or copy the entire file between panes.
 - **Overview Minimap**: Visual diff marker bar on the left edge with click-to-jump navigation.
 - **Folder Compare**: Load local folders via `Browse Folder...`, view comparison symbols (`=`, `≠`, `<`, `>`), and double-click any file to open it in Text Compare.
 - **Keyboard Shortcuts**:
