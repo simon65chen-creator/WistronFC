@@ -58,6 +58,7 @@
   }
   .tb-btn:hover { background: var(--btn-hover); border-color: #8eb4d9; }
   .tb-btn.active { background: var(--btn-active); border-color: #5b9bd5; font-weight: 600; }
+  .tb-btn:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; border-color: transparent; }
   .tb-sep { width: 1px; height: 22px; background: #bdbdbd; margin: 0 4px; }
   .tb-spacer { flex: 1; }
   .lang-btn {
@@ -222,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.11</div>
+  <div class="app-version" id="appVersionBadge">V1.00.12</div>
 </div>
 
 <div class="toolbar">
@@ -234,6 +235,7 @@
   <button class="tb-btn" onclick="nextDiff()" title="F7">▼ Next Diff</button>
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
+  <button class="tb-btn" id="btnUndo" onclick="undoAction()" title="Ctrl+Z" disabled>↩ Undo</button>
   <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All to Right</button>
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
   <div class="tb-sep"></div>
@@ -400,6 +402,36 @@ let diffRows = [];
 let diffIndices = [];
 let currentDiffPos = -1;
 
+
+// Undo History Stack (tracks Edit Mode changes & Copy All actions)
+const undoStack = [];
+const MAX_UNDO = 50;
+
+function pushUndoState() {
+  const last = undoStack[undoStack.length - 1];
+  if (last && last.left === leftText && last.right === rightText) return;
+  undoStack.push({ left: leftText, right: rightText });
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  updateUndoButton();
+}
+
+function updateUndoButton() {
+  const btn = document.getElementById('btnUndo');
+  if (btn) btn.disabled = undoStack.length === 0;
+}
+
+function undoAction() {
+  if (!undoStack.length) return;
+  const prev = undoStack.pop();
+  leftText = prev.left;
+  rightText = prev.right;
+  if (isEditMode) {
+    syncEditors();
+  }
+  renderDiff();
+  updateUndoButton();
+}
+
 // LCS Line Diff
 function computeDiff(aLines, bLines) {
   const m = aLines.length, n = bLines.length;
@@ -527,6 +559,7 @@ function jumpFromMinimap(e) {
 function copyRow(idx, dir) {
   const row = diffRows[idx];
   if (!row) return;
+  pushUndoState();
   const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
   const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
   if (dir === 'r') {
@@ -541,8 +574,8 @@ function copyRow(idx, dir) {
   renderDiff();
 }
 
-function copyAllLeftToRight() { rightText = leftText; syncEditors(); renderDiff(); }
-function copyAllRightToLeft() { leftText = rightText; syncEditors(); renderDiff(); }
+function copyAllLeftToRight() { if (leftText !== rightText) pushUndoState(); rightText = leftText; syncEditors(); renderDiff(); }
+function copyAllRightToLeft() { if (leftText !== rightText) pushUndoState(); leftText = rightText; syncEditors(); renderDiff(); }
 
 function setFilter(f) {
   currentFilter = f;
@@ -583,8 +616,13 @@ function toggleEditMode() {
     btn.classList.add('active');
     document.getElementById('statusMode').textContent = 'Edit Mode (Click Edit Mode again to re-compare)';
   } else {
-    leftText = document.getElementById('leftEditor').value;
-    rightText = document.getElementById('rightEditor').value;
+    const newLeft = document.getElementById('leftEditor').value;
+    const newRight = document.getElementById('rightEditor').value;
+    if (newLeft !== leftText || newRight !== rightText) {
+      pushUndoState();
+    }
+    leftText = newLeft;
+    rightText = newRight;
     document.getElementById('editView').classList.remove('active');
     document.getElementById('compareView').style.display = 'flex';
     btn.classList.remove('active');
@@ -693,6 +731,9 @@ document.addEventListener('keydown', e => {
   } else if (e.ctrlKey && e.key.toLowerCase() === 'e') {
     e.preventDefault();
     toggleEditMode();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'z' && !isEditMode) {
+    e.preventDefault();
+    undoAction();
   }
 });
 
@@ -867,7 +908,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.11";
+const APP_VERSION = "V1.00.12";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
@@ -881,6 +922,7 @@ const I18N = {
     btnPrev: "▲ 上一差異",
     btnNext: "▼ 下一差異",
     btnEdit: "✎ 編輯模式",
+    btnUndo: "↩ 上一步",
     btnCopyR: "→ 全部複製到右側",
     btnCopyL: "← 全部複製到左側",
     btnSaveL: "💾 儲存左側",
@@ -898,7 +940,7 @@ const I18N = {
     diffs: "處差異",
     modeView: "檢視模式",
     modeEdit: "編輯模式 (再次點擊「編輯模式」重新比對)",
-    helpText: `WebCompare - Wistron Compare 網頁版 (${APP_VERSION})\n純靜態部署，適用於 GitHub Pages。\n\n版本：${APP_VERSION}\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\n\n聯絡信箱：Simon_YC_Chen@wistron.com`
+    helpText: `WebCompare - Wistron Compare 網頁版 (${APP_VERSION})\n純靜態部署，適用於 GitHub Pages。\n\n版本：${APP_VERSION}\n快速鍵：\nF7：下一個差異\nShift+F7：上一個差異\nCtrl+E：切換編輯模式\nCtrl+Z：回到上一步驟\n\n聯絡信箱：Simon_YC_Chen@wistron.com`
   },
   "zh-CN": {
     htmlLang: "zh-Hans",
@@ -910,6 +952,7 @@ const I18N = {
     btnPrev: "▲ 上一差异",
     btnNext: "▼ 下一差异",
     btnEdit: "✎ 编辑模式",
+    btnUndo: "↩ 上一步",
     btnCopyR: "→ 全部复制到右侧",
     btnCopyL: "← 全部复制到左侧",
     btnSaveL: "💾 保存左侧",
@@ -927,7 +970,7 @@ const I18N = {
     diffs: "处差异",
     modeView: "查看模式",
     modeEdit: "编辑模式 (再次点击「编辑模式」重新比较)",
-    helpText: `WebCompare - Wistron Compare 网页版 (${APP_VERSION})\n纯静态部署，适用于 GitHub Pages。\n\n版本：${APP_VERSION}\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\n\n联系邮箱：Simon_YC_Chen@wistron.com`
+    helpText: `WebCompare - Wistron Compare 网页版 (${APP_VERSION})\n纯静态部署，适用于 GitHub Pages。\n\n版本：${APP_VERSION}\n快捷键：\nF7：下一个差异\nShift+F7：上一个差异\nCtrl+E：切换编辑模式\nCtrl+Z：返回上一步\n\n联系邮箱：Simon_YC_Chen@wistron.com`
   },
   en: {
     htmlLang: "en",
@@ -939,6 +982,7 @@ const I18N = {
     btnPrev: "▲ Prev Diff",
     btnNext: "▼ Next Diff",
     btnEdit: "✎ Edit Mode",
+    btnUndo: "↩ Undo",
     btnCopyR: "→ Copy All to Right",
     btnCopyL: "← Copy All to Left",
     btnSaveL: "💾 Save Left",
@@ -956,7 +1000,7 @@ const I18N = {
     diffs: "difference(s)",
     modeView: "View Mode",
     modeEdit: "Edit Mode (Click Edit Mode again to re-compare)",
-    helpText: `WebCompare - Wistron Compare Web Edition (${APP_VERSION})\nDeployed cleanly as a static site for GitHub Pages.\n\nVersion: ${APP_VERSION}\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\n\nContact: Simon_YC_Chen@wistron.com`
+    helpText: `WebCompare - Wistron Compare Web Edition (${APP_VERSION})\nDeployed cleanly as a static site for GitHub Pages.\n\nVersion: ${APP_VERSION}\nShortcuts:\nF7: Next Diff\nShift+F7: Previous Diff\nCtrl+E: Toggle Edit Mode\nCtrl+Z: Undo last edit/copy\n\nContact: Simon_YC_Chen@wistron.com`
   }
 };
 
@@ -983,14 +1027,15 @@ function applyLanguage(lang) {
   document.getElementById("btnFilterDiff").textContent = t.btnDiff;
   document.getElementById("btnFilterSame").textContent = t.btnSame;
   document.getElementById("btnEdit").textContent = t.btnEdit;
+  if (document.getElementById("btnUndo")) document.getElementById("btnUndo").textContent = t.btnUndo;
   document.getElementById("btnSaveRight").textContent = t.btnSaveR;
 
   const tbBtns = document.querySelectorAll(".toolbar .tb-btn");
   if (tbBtns[3]) tbBtns[3].textContent = t.btnPrev;
   if (tbBtns[4]) tbBtns[4].textContent = t.btnNext;
-  if (tbBtns[6]) tbBtns[6].textContent = t.btnCopyR;
-  if (tbBtns[7]) tbBtns[7].textContent = t.btnCopyL;
-  if (tbBtns[8]) tbBtns[8].textContent = t.btnSaveL;
+  if (tbBtns[7]) tbBtns[7].textContent = t.btnCopyR;
+  if (tbBtns[8]) tbBtns[8].textContent = t.btnCopyL;
+  if (tbBtns[9]) tbBtns[9].textContent = t.btnSaveL;
 
 
   document.getElementById("tab-text").textContent = t.tabText;

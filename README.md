@@ -1,4 +1,4 @@
-# WebCompare (Wistron Compare Web Edition) - V1.00.11
+# WebCompare (Wistron Compare Web Edition) - V1.00.12
 
 A lightweight, single-file web clone of **Wistron Compare** built with pure HTML, CSS, and JavaScript. Designed to be deployed directly on **GitHub Pages** with zero build tools or backend required.
 
@@ -13,6 +13,7 @@ A lightweight, single-file web clone of **Wistron Compare** built with pure HTML
   - `F7`: Next difference
   - `Shift + F7`: Previous difference
   - `Ctrl + E`: Toggle Edit Mode
+  - `Ctrl + Z`: Undo last edit or copy action (in View Mode)
 
 ## How to Deploy on GitHub Pages
 1. Create a new repository on GitHub (e.g., `webcompare`).
