@@ -205,11 +205,11 @@
 <div class="drop-overlay" id="dropOverlay">
   <div class="drop-zone-half" id="dropZoneLeft">
     <div>放開以載入至左側 (Left Pane)</div>
-    <div class="drop-zone-sub">若一次拖入 2 個檔案，會自動分別載入左 / 右兩側</div>
+    <div class="drop-zone-sub">支援檔案或資料夾！一次拖入 2 個會自動分別載入左 / 右兩側</div>
   </div>
   <div class="drop-zone-half" id="dropZoneRight">
     <div>放開以載入至右側 (Right Pane)</div>
-    <div class="drop-zone-sub">若一次拖入 2 個檔案，會自動分別載入左 / 右兩側</div>
+    <div class="drop-zone-sub">支援檔案或資料夾！一次拖入 2 個會自動分別載入左 / 右兩側</div>
   </div>
 </div>
 
@@ -691,7 +691,7 @@ document.addEventListener('keydown', e => {
 });
 
 
-// Drag & Drop support for comparing two files directly
+// Drag & Drop support for BOTH files and folders (Text Compare & Folder Compare)
 function loadFileObject(file, side) {
   if (!file) return;
   const reader = new FileReader();
@@ -708,6 +708,75 @@ function loadFileObject(file, side) {
     renderDiff();
   };
   reader.readAsText(file);
+}
+
+// Recursively read a dropped FileSystemDirectoryEntry into { relativePath: content }
+function readDirectoryEntry(dirEntry) {
+  return new Promise((resolve) => {
+    const fileMap = {};
+    const pending = [];
+
+    function readEntries(reader, prefix) {
+      return new Promise((res) => {
+        const allEntries = [];
+        function step() {
+          reader.readEntries((entries) => {
+            if (!entries.length) {
+              res(allEntries);
+            } else {
+              allEntries.push(...entries);
+              step();
+            }
+          }, () => res(allEntries));
+        }
+        step();
+      });
+    }
+
+    async function walk(entry, prefix) {
+      if (entry.isFile) {
+        pending.push(new Promise((resFile) => {
+          entry.file((file) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              fileMap[prefix + file.name] = reader.result;
+              resFile();
+            };
+            reader.onerror = () => resFile();
+            reader.readAsText(file);
+          }, () => resFile());
+        }));
+      } else if (entry.isDirectory) {
+        const dirReader = entry.createReader();
+        const entries = await readEntries(dirReader, prefix);
+        for (const child of entries) {
+          await walk(child, prefix + child.name + (child.isDirectory ? '/' : ''));
+        }
+      }
+    }
+
+    // Start walking children so paths are relative to the dropped folder root
+    const rootReader = dirEntry.createReader();
+    readEntries(rootReader, '').then(async (entries) => {
+      for (const child of entries) {
+        await walk(child, child.isDirectory ? child.name + '/' : '');
+      }
+      await Promise.all(pending);
+      resolve({ folderName: dirEntry.name + '/', files: fileMap });
+    });
+  });
+}
+
+function applyDroppedFolder(result, side) {
+  if (side === 'left') {
+    leftFiles = result.files;
+    document.getElementById('leftFolderPath').value = result.folderName;
+  } else {
+    rightFiles = result.files;
+    document.getElementById('rightFolderPath').value = result.folderName;
+  }
+  switchTab('folder');
+  renderFolderCompare();
 }
 
 let dragCounter = 0;
@@ -745,7 +814,7 @@ document.addEventListener('dragleave', e => {
   }
 });
 
-document.addEventListener('drop', e => {
+document.addEventListener('drop', async e => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
   dragCounter = 0;
@@ -753,20 +822,42 @@ document.addEventListener('drop', e => {
   zoneLeft.classList.remove('highlight');
   zoneRight.classList.remove('highlight');
 
+  const items = Array.from(e.dataTransfer.items || []);
+  const entries = items
+    .map(item => (item.webkitGetAsEntry ? item.webkitGetAsEntry() : null))
+    .filter(Boolean);
+
+  const dirEntries = entries.filter(en => en.isDirectory);
+  const targetSide = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
+
+  // Case 1: Dropped 2 or more folders -> auto-load Left & Right in Folder Compare
+  if (dirEntries.length >= 2) {
+    const [resL, resR] = await Promise.all([
+      readDirectoryEntry(dirEntries[0]),
+      readDirectoryEntry(dirEntries[1])
+    ]);
+    applyDroppedFolder(resL, 'left');
+    applyDroppedFolder(resR, 'right');
+    return;
+  }
+
+  // Case 2: Dropped 1 folder -> load into Left or Right based on drop position
+  if (dirEntries.length === 1) {
+    const res = await readDirectoryEntry(dirEntries[0]);
+    applyDroppedFolder(res, targetSide);
+    return;
+  }
+
+  // Case 3: Dropped regular files -> Text Compare
   const files = Array.from(e.dataTransfer.files);
   if (!files.length) return;
-
   if (files.length >= 2) {
-    // Automatically load first two files into Left and Right panes
     loadFileObject(files[0], 'left');
     loadFileObject(files[1], 'right');
   } else {
-    // Single file: load into Left or Right based on drop position
-    const targetSide = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
     loadFileObject(files[0], targetSide);
   }
 });
-
 
 // Bilingual I18N (Traditional Chinese & English)
 const I18N = {
@@ -792,7 +883,7 @@ const I18N = {
     colRight: "右側檔案 / 資料夾",
     dropLeft: "放開以載入至左側 (Left Pane)",
     dropRight: "放開以載入至右側 (Right Pane)",
-    dropSub: "若一次拖入 2 個檔案，會自動分別載入左 / 右兩側",
+    dropSub: "支援檔案或資料夾！一次拖入 2 個會自動分別載入左 / 右兩側",
     diffs: "處差異",
     modeView: "檢視模式",
     modeEdit: "編輯模式 (再次點擊「編輯模式」重新比對)",
@@ -820,7 +911,7 @@ const I18N = {
     colRight: "Right File / Folder",
     dropLeft: "Drop to load into Left Pane",
     dropRight: "Drop to load into Right Pane",
-    dropSub: "Dropping 2 files together loads Left & Right automatically",
+    dropSub: "Supports files & folders! Dropping 2 together loads Left & Right automatically",
     diffs: "difference(s)",
     modeView: "View Mode",
     modeEdit: "Edit Mode (Click Edit Mode again to re-compare)",
