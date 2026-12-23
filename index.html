@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.20</div>
+  <div class="app-version" id="appVersionBadge">V1.00.23</div>
 </div>
 
 <div class="toolbar">
@@ -236,8 +236,8 @@
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
   <button class="tb-btn" id="btnUndo" onclick="undoAction()" title="Ctrl+Z" disabled>↩ Undo</button>
-  <button class="tb-btn" id="btnCopySelLeft" onclick="copySelection('l')" title="Copy selected text to Left" disabled>← Copy Sel</button>
-  <button class="tb-btn" id="btnCopySelRight" onclick="copySelection('r')" title="Copy selected text to Right" disabled>→ Copy Sel</button>
+  <button class="tb-btn" id="btnCopySelLeft" onmousedown="event.preventDefault()" onclick="copySelection('l')" title="Copy selected text to Left" disabled>← Copy Sel</button>
+  <button class="tb-btn" id="btnCopySelRight" onmousedown="event.preventDefault()" onclick="copySelection('r')" title="Copy selected text to Right" disabled>→ Copy Sel</button>
   <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All</button>
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All</button>
   <div class="tb-sep"></div>
@@ -436,6 +436,64 @@ function undoAction() {
 
 
 // Copy selected text to Left or Right pane (keeps source intact, pushes undo state)
+// Cache last valid selection so clicking toolbar buttons never loses multi-line selection
+let lastSelectionState = { side: null, rows: [] };
+
+function getSelectedRowIndices() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return { side: null, rows: [] };
+
+  function getCellInfo(node) {
+    if (!node) return null;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el) return null;
+    const tr = el.closest('#diffTable tr[data-idx]');
+    if (!tr) return null;
+    const idx = parseInt(tr.dataset.idx, 10);
+    if (isNaN(idx)) return null;
+    const td = el.closest('td');
+    let side = null;
+    if (td) {
+      const colIdx = Array.from(tr.querySelectorAll('td')).indexOf(td);
+      if (colIdx === 0 || colIdx === 1) side = 'left';
+      else if (colIdx === 3 || colIdx === 4) side = 'right';
+    }
+    return { idx, side };
+  }
+
+  const startInfo = getCellInfo(sel.anchorNode);
+  const endInfo = getCellInfo(sel.focusNode);
+
+  // Determine side reliably even when selection starts mid-line or ends on an empty/border node
+  let side = (startInfo && startInfo.side) || (endInfo && endInfo.side) || null;
+  const rows = [];
+
+  if (startInfo && endInfo) {
+    const minIdx = Math.min(startInfo.idx, endInfo.idx);
+    const maxIdx = Math.max(startInfo.idx, endInfo.idx);
+    for (let i = minIdx; i <= maxIdx; i++) {
+      rows.push(i);
+    }
+  } else {
+    const range = sel.getRangeAt(0);
+    const allTrs = document.querySelectorAll('#diffTable tr[data-idx]');
+    for (const tr of allTrs) {
+      const idx = parseInt(tr.dataset.idx, 10);
+      if (isNaN(idx)) continue;
+      try {
+        if (range.intersectsNode(tr)) rows.push(idx);
+      } catch (e) {}
+    }
+  }
+
+  if (rows.length > 0 && !side) {
+    // Default based on which side actually has non-null content in the selected range
+    const hasRight = rows.some(i => diffRows[i] && diffRows[i].rNum !== null);
+    side = hasRight ? 'right' : 'left';
+  }
+  return { side, rows };
+}
+
 function copySelection(dir) {
   if (isEditMode) {
     const srcEl = document.getElementById(dir === 'r' ? 'leftEditor' : 'rightEditor');
@@ -448,13 +506,11 @@ function copySelection(dir) {
       return;
     }
     pushUndoState();
-    // Expand selection to FULL line(s) in source
     const lineStart = srcVal.lastIndexOf('\n', start - 1) + 1;
     let lineEnd = srcVal.indexOf('\n', end);
     if (lineEnd === -1) lineEnd = srcVal.length;
     const fullLines = srcVal.slice(lineStart, lineEnd).split('\n');
 
-    // Replace the full line(s) at the corresponding line index in destination
     const srcLineIdx = srcVal.slice(0, lineStart).split('\n').length - 1;
     const dstLines = dstEl.value.split('\n');
     dstLines.splice(srcLineIdx, fullLines.length, ...fullLines);
@@ -463,93 +519,79 @@ function copySelection(dir) {
     leftText = document.getElementById('leftEditor').value;
     rightText = document.getElementById('rightEditor').value;
     updateCopySelectionButtons();
-  } else {
-    const sel = window.getSelection();
-    const selStr = sel ? sel.toString() : '';
-    if (!selStr || selStr.length === 0) {
-      alert(I18N[currentLang].alertCopySelAny);
-      return;
-    }
-
-    // Helper: get row index from a DOM node
-    function getRowIdxFromNode(node) {
-      if (!node) return null;
-      const el = node.nodeType === 1 ? node : node.parentElement;
-      const tr = el ? el.closest('tr[data-idx]') : null;
-      return tr ? parseInt(tr.dataset.idx, 10) : null;
-    }
-
-    // Collect ALL rows touched by the selection (supports multi-line drag selection)
-    let startIdx = getRowIdxFromNode(sel.anchorNode);
-    let endIdx = getRowIdxFromNode(sel.focusNode);
-
-    if (startIdx === null && endIdx === null) return;
-    if (startIdx === null) startIdx = endIdx;
-    if (endIdx === null) endIdx = startIdx;
-
-    const minIdx = Math.min(startIdx, endIdx);
-    const maxIdx = Math.max(startIdx, endIdx);
-
-    pushUndoState();
-    const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
-    const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
-
-    // Helper: find the exact target insertion index in the opposite file
-    function findInsertIndex(rowIdx, targetKey) {
-      for (let k = rowIdx - 1; k >= 0; k--) {
-        if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey];
-      }
-      for (let k = rowIdx + 1; k < diffRows.length; k++) {
-        if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey] - 1;
-      }
-      return 0;
-    }
-
-    // Apply from BOTTOM to TOP (descending index) so earlier splice offsets never shift
-    const ops = [];
-    for (let idx = minIdx; idx <= maxIdx; idx++) {
-      const row = diffRows[idx];
-      if (!row) continue;
-      if (dir === 'r') {
-        if (row.lNum === null) continue;
-        const fullLine = aLines[row.lNum - 1];
-        if (row.rNum !== null) {
-          ops.push({ type: 'replace', pos: row.rNum - 1, text: fullLine });
-        } else {
-          ops.push({ type: 'insert', pos: findInsertIndex(idx, 'rNum'), text: fullLine });
-        }
-      } else {
-        if (row.rNum === null) continue;
-        const fullLine = bLines[row.rNum - 1];
-        if (row.lNum !== null) {
-          ops.push({ type: 'replace', pos: row.lNum - 1, text: fullLine });
-        } else {
-          ops.push({ type: 'insert', pos: findInsertIndex(idx, 'lNum'), text: fullLine });
-        }
-      }
-    }
-
-    // Sort descending by position; for same position, process replace before insert
-    ops.sort((x, y) => y.pos - x.pos || (x.type === 'insert' ? -1 : 1));
-
-    const targetLines = dir === 'r' ? bLines : aLines;
-    for (const op of ops) {
-      if (op.type === 'replace') {
-        targetLines[op.pos] = op.text;
-      } else {
-        targetLines.splice(op.pos, 0, op.text);
-      }
-    }
-
-    if (dir === 'r') {
-      rightText = targetLines.join('\n');
-    } else {
-      leftText = targetLines.join('\n');
-    }
-
-    sel.removeAllRanges();
-    renderDiff();
+    return;
   }
+
+  // Always prefer live selection, otherwise use cached lastSelectionState
+  let state = getSelectedRowIndices();
+  if (!state.rows.length && lastSelectionState.rows.length > 0) {
+    state = lastSelectionState;
+  }
+  if (!state.rows.length) {
+    alert(I18N[currentLang].alertCopySelAny);
+    return;
+  }
+
+  pushUndoState();
+  const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
+  const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
+
+  function findInsertIndex(rowIdx, targetKey) {
+    for (let k = rowIdx - 1; k >= 0; k--) {
+      if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey];
+    }
+    for (let k = rowIdx + 1; k < diffRows.length; k++) {
+      if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey] - 1;
+    }
+    return 0;
+  }
+
+  const ops = [];
+  const sortedRows = Array.from(new Set(state.rows)).sort((a, b) => a - b);
+  for (const idx of sortedRows) {
+    const row = diffRows[idx];
+    if (!row) continue;
+    if (dir === 'r') {
+      if (row.lNum === null) continue;
+      const fullLine = aLines[row.lNum - 1];
+      if (row.rNum !== null) {
+        ops.push({ type: 'replace', pos: row.rNum - 1, text: fullLine });
+      } else {
+        ops.push({ type: 'insert', pos: findInsertIndex(idx, 'rNum'), text: fullLine });
+      }
+    } else {
+      if (row.rNum === null) continue;
+      const fullLine = bLines[row.rNum - 1];
+      if (row.lNum !== null) {
+        ops.push({ type: 'replace', pos: row.lNum - 1, text: fullLine });
+      } else {
+        ops.push({ type: 'insert', pos: findInsertIndex(idx, 'lNum'), text: fullLine });
+      }
+    }
+  }
+
+  // Sort strictly descending by position; for equal position, replace before insert
+  ops.sort((x, y) => y.pos - x.pos || (x.type === 'replace' ? -1 : 1));
+
+  const targetLines = dir === 'r' ? bLines : aLines;
+  for (const op of ops) {
+    if (op.type === 'replace') {
+      targetLines[op.pos] = op.text;
+    } else {
+      targetLines.splice(op.pos, 0, op.text);
+    }
+  }
+
+  if (dir === 'r') {
+    rightText = targetLines.join('\n');
+  } else {
+    leftText = targetLines.join('\n');
+  }
+
+  lastSelectionState = { side: null, rows: [] };
+  const sel = window.getSelection();
+  if (sel) sel.removeAllRanges();
+  renderDiff();
 }
 
 // Dynamically enable/disable Copy Selection buttons based on which side has selected text
@@ -564,36 +606,23 @@ function updateCopySelectionButtons() {
   if (isEditMode) {
     const leftEl = document.getElementById('leftEditor');
     const rightEl = document.getElementById('rightEditor');
-    if (leftEl && document.activeElement === leftEl && leftEl.selectionStart !== leftEl.selectionEnd) {
-      hasLeftSel = true;
-    } else if (leftEl && leftEl.selectionStart !== leftEl.selectionEnd && document.activeElement !== rightEl) {
+    if (leftEl && leftEl.selectionStart !== leftEl.selectionEnd && document.activeElement !== rightEl) {
       hasLeftSel = true;
     }
-    if (rightEl && document.activeElement === rightEl && rightEl.selectionStart !== rightEl.selectionEnd) {
-      hasRightSel = true;
-    } else if (rightEl && rightEl.selectionStart !== rightEl.selectionEnd && document.activeElement !== leftEl) {
+    if (rightEl && rightEl.selectionStart !== rightEl.selectionEnd && document.activeElement !== leftEl) {
       hasRightSel = true;
     }
   } else {
-    const sel = window.getSelection();
-    const selStr = sel ? sel.toString() : '';
-    if (selStr.length > 0 && sel.anchorNode) {
-      const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
-      const td = el ? el.closest('td.code-col') : null;
-      if (td) {
-        const tr = td.closest('tr');
-        if (tr) {
-          const cells = Array.from(tr.querySelectorAll('td'));
-          const colIdx = cells.indexOf(td);
-          // columns: 0=lNum, 1=left code, 2=mid, 3=rNum, 4=right code
-          if (colIdx === 1) hasLeftSel = true;
-          else if (colIdx === 4) hasRightSel = true;
-        }
-      }
+    const state = getSelectedRowIndices();
+    if (state.rows.length > 0 && state.side) {
+      lastSelectionState = state;
+      if (state.side === 'left') hasLeftSel = true;
+      else if (state.side === 'right') hasRightSel = true;
+    } else {
+      lastSelectionState = { side: null, rows: [] };
     }
   }
 
-  // Copy Sel to Left requires RIGHT side text selected; Copy Sel to Right requires LEFT side text selected
   btnL.disabled = !hasRightSel;
   btnR.disabled = !hasLeftSel;
 }
@@ -1088,7 +1117,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.20";
+const APP_VERSION = "V1.00.23";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
