@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.17</div>
+  <div class="app-version" id="appVersionBadge">V1.00.18</div>
 </div>
 
 <div class="toolbar">
@@ -440,6 +440,7 @@ function copySelection(dir) {
   if (isEditMode) {
     const srcEl = document.getElementById(dir === 'r' ? 'leftEditor' : 'rightEditor');
     const dstEl = document.getElementById(dir === 'r' ? 'rightEditor' : 'leftEditor');
+    const srcVal = srcEl.value;
     const start = srcEl.selectionStart;
     const end = srcEl.selectionEnd;
     if (start === end) {
@@ -447,14 +448,22 @@ function copySelection(dir) {
       return;
     }
     pushUndoState();
-    const selected = srcEl.value.slice(start, end);
-    const dstStart = dstEl.selectionStart ?? dstEl.value.length;
-    const dstEnd = dstEl.selectionEnd ?? dstStart;
-    dstEl.value = dstEl.value.slice(0, dstStart) + selected + dstEl.value.slice(dstEnd);
-    dstEl.focus();
-    dstEl.setSelectionRange(dstStart, dstStart + selected.length);
+    // Expand selection to FULL line(s) in source
+    const lineStart = srcVal.lastIndexOf('\n', start - 1) + 1;
+    let lineEnd = srcVal.indexOf('\n', end);
+    if (lineEnd === -1) lineEnd = srcVal.length;
+    const fullLineText = srcVal.slice(lineStart, lineEnd);
+
+    // Replace the full line(s) at the corresponding line index in destination
+    const srcLineIdx = srcVal.slice(0, lineStart).split('\n').length - 1;
+    const dstLines = dstEl.value.split('\n');
+    const selectedLineCount = fullLineText.split('\n').length;
+    dstLines.splice(srcLineIdx, selectedLineCount, ...fullLineText.split('\n'));
+    dstEl.value = dstLines.join('\n');
+
     leftText = document.getElementById('leftEditor').value;
     rightText = document.getElementById('rightEditor').value;
+    updateCopySelectionButtons();
   } else {
     const sel = window.getSelection();
     const selStr = sel ? sel.toString() : '';
@@ -466,53 +475,55 @@ function copySelection(dir) {
       ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement).closest('td')
       : null;
     const tr = anchorTd ? anchorTd.closest('tr') : null;
+    if (!tr || tr.dataset.idx === undefined) {
+      return;
+    }
+    const idx = parseInt(tr.dataset.idx, 10);
+    const row = diffRows[idx];
+    if (!row) return;
+
     pushUndoState();
     const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
     const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
-    if (tr && tr.dataset.idx !== undefined) {
-      const idx = parseInt(tr.dataset.idx, 10);
-      const row = diffRows[idx];
-      if (row) {
-        // Helper: find the exact target line index in the opposite file based on surrounding mapped rows
-        function findInsertIndex(rowIdx, targetKey) {
-          for (let k = rowIdx - 1; k >= 0; k--) {
-            if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey];
-          }
-          for (let k = rowIdx + 1; k < diffRows.length; k++) {
-            if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey] - 1;
-          }
-          return 0;
-        }
-        if (dir === 'r') {
-          if (row.rNum !== null) {
-            bLines[row.rNum - 1] = selStr;
-          } else {
-            const insertIdx = findInsertIndex(idx, 'rNum');
-            bLines.splice(insertIdx, 0, selStr);
-          }
-          rightText = bLines.join('\n');
-        } else {
-          if (row.lNum !== null) {
-            aLines[row.lNum - 1] = selStr;
-          } else {
-            const insertIdx = findInsertIndex(idx, 'lNum');
-            aLines.splice(insertIdx, 0, selStr);
-          }
-          leftText = aLines.join('\n');
-        }
-        sel.removeAllRanges();
-        renderDiff();
-        return;
+
+    // Helper: find the exact target line index in the opposite file based on surrounding mapped rows
+    function findInsertIndex(rowIdx, targetKey) {
+      for (let k = rowIdx - 1; k >= 0; k--) {
+        if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey];
       }
+      for (let k = rowIdx + 1; k < diffRows.length; k++) {
+        if (diffRows[k][targetKey] !== null) return diffRows[k][targetKey] - 1;
+      }
+      return 0;
     }
-    // Fallback: append to target side if selection wasn't inside a mapped row
-    if (dir === 'r') rightText = rightText + (rightText.endsWith('\n') || !rightText ? '' : '\n') + selStr;
-    else leftText = leftText + (leftText.endsWith('\n') || !leftText ? '' : '\n') + selStr;
+
+    if (dir === 'r') {
+      // ALWAYS take the FULL source line from the left side
+      if (row.lNum === null) return;
+      const fullLine = aLines[row.lNum - 1];
+      if (row.rNum !== null) {
+        bLines[row.rNum - 1] = fullLine;
+      } else {
+        const insertIdx = findInsertIndex(idx, 'rNum');
+        bLines.splice(insertIdx, 0, fullLine);
+      }
+      rightText = bLines.join('\n');
+    } else {
+      // ALWAYS take the FULL source line from the right side
+      if (row.rNum === null) return;
+      const fullLine = bLines[row.rNum - 1];
+      if (row.lNum !== null) {
+        aLines[row.lNum - 1] = fullLine;
+      } else {
+        const insertIdx = findInsertIndex(idx, 'lNum');
+        aLines.splice(insertIdx, 0, fullLine);
+      }
+      leftText = aLines.join('\n');
+    }
     sel.removeAllRanges();
     renderDiff();
   }
 }
-
 
 // Dynamically enable/disable Copy Selection buttons based on which side has selected text
 function updateCopySelectionButtons() {
@@ -1050,7 +1061,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.17";
+const APP_VERSION = "V1.00.18";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
