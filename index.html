@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.12</div>
+  <div class="app-version" id="appVersionBadge">V1.00.13</div>
 </div>
 
 <div class="toolbar">
@@ -236,6 +236,8 @@
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
   <button class="tb-btn" id="btnUndo" onclick="undoAction()" title="Ctrl+Z" disabled>↩ Undo</button>
+  <button class="tb-btn" id="btnCopySelLeft" onclick="copySelection('l')" title="Copy selected text to Left">← Copy Selection to Left</button>
+  <button class="tb-btn" id="btnCopySelRight" onclick="copySelection('r')" title="Copy selected text to Right">→ Copy Selection to Right</button>
   <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All to Right</button>
   <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
   <div class="tb-sep"></div>
@@ -430,6 +432,67 @@ function undoAction() {
   }
   renderDiff();
   updateUndoButton();
+}
+
+
+// Copy selected text to Left or Right pane (keeps source intact, pushes undo state)
+function copySelection(dir) {
+  if (isEditMode) {
+    const srcEl = document.getElementById(dir === 'r' ? 'leftEditor' : 'rightEditor');
+    const dstEl = document.getElementById(dir === 'r' ? 'rightEditor' : 'leftEditor');
+    const start = srcEl.selectionStart;
+    const end = srcEl.selectionEnd;
+    if (start === end) {
+      alert(dir === 'r' ? I18N[currentLang].alertCopySelRight : I18N[currentLang].alertCopySelLeft);
+      return;
+    }
+    pushUndoState();
+    const selected = srcEl.value.slice(start, end);
+    const dstStart = dstEl.selectionStart ?? dstEl.value.length;
+    const dstEnd = dstEl.selectionEnd ?? dstStart;
+    dstEl.value = dstEl.value.slice(0, dstStart) + selected + dstEl.value.slice(dstEnd);
+    dstEl.focus();
+    dstEl.setSelectionRange(dstStart, dstStart + selected.length);
+    leftText = document.getElementById('leftEditor').value;
+    rightText = document.getElementById('rightEditor').value;
+  } else {
+    const sel = window.getSelection();
+    const selStr = sel ? sel.toString() : '';
+    if (!selStr || selStr.length === 0) {
+      alert(I18N[currentLang].alertCopySelAny);
+      return;
+    }
+    const anchorTd = sel.anchorNode
+      ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement).closest('td')
+      : null;
+    const tr = anchorTd ? anchorTd.closest('tr') : null;
+    pushUndoState();
+    const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
+    const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
+    if (tr && tr.dataset.idx !== undefined) {
+      const idx = parseInt(tr.dataset.idx, 10);
+      const row = diffRows[idx];
+      if (row) {
+        if (dir === 'r') {
+          if (row.rNum !== null) bLines[row.rNum - 1] = bLines[row.rNum - 1] + selStr;
+          else bLines.push(selStr);
+          rightText = bLines.join('\n');
+        } else {
+          if (row.lNum !== null) aLines[row.lNum - 1] = aLines[row.lNum - 1] + selStr;
+          else aLines.push(selStr);
+          leftText = aLines.join('\n');
+        }
+        sel.removeAllRanges();
+        renderDiff();
+        return;
+      }
+    }
+    // Fallback: append to target side if selection wasn't inside a mapped row
+    if (dir === 'r') rightText = rightText + (rightText.endsWith('\n') || !rightText ? '' : '\n') + selStr;
+    else leftText = leftText + (leftText.endsWith('\n') || !leftText ? '' : '\n') + selStr;
+    sel.removeAllRanges();
+    renderDiff();
+  }
 }
 
 // LCS Line Diff
@@ -908,7 +971,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.12";
+const APP_VERSION = "V1.00.13";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
@@ -923,6 +986,11 @@ const I18N = {
     btnNext: "▼ 下一差異",
     btnEdit: "✎ 編輯模式",
     btnUndo: "↩ 上一步",
+    btnCopySelL: "← 複製選取到左側",
+    btnCopySelR: "→ 複製選取到右側",
+    alertCopySelLeft: "請先在右側編輯區選取要複製的文字！",
+    alertCopySelRight: "請先在左側編輯區選取要複製的文字！",
+    alertCopySelAny: "請先圈選要複製的文字！",
     btnCopyR: "→ 全部複製到右側",
     btnCopyL: "← 全部複製到左側",
     btnSaveL: "💾 儲存左側",
@@ -953,6 +1021,11 @@ const I18N = {
     btnNext: "▼ 下一差异",
     btnEdit: "✎ 编辑模式",
     btnUndo: "↩ 上一步",
+    btnCopySelL: "← 複製選取到左側",
+    btnCopySelR: "→ 複製選取到右側",
+    alertCopySelLeft: "請先在右側編輯區選取要複製的文字！",
+    alertCopySelRight: "請先在左側編輯區選取要複製的文字！",
+    alertCopySelAny: "請先圈選要複製的文字！",
     btnCopyR: "→ 全部复制到右侧",
     btnCopyL: "← 全部复制到左侧",
     btnSaveL: "💾 保存左侧",
@@ -983,6 +1056,11 @@ const I18N = {
     btnNext: "▼ Next Diff",
     btnEdit: "✎ Edit Mode",
     btnUndo: "↩ Undo",
+    btnCopySelL: "← Copy Sel to Left",
+    btnCopySelR: "→ Copy Sel to Right",
+    alertCopySelLeft: "Please select text in the Right pane first!",
+    alertCopySelRight: "Please select text in the Left pane first!",
+    alertCopySelAny: "Please select text to copy first!",
     btnCopyR: "→ Copy All to Right",
     btnCopyL: "← Copy All to Left",
     btnSaveL: "💾 Save Left",
@@ -1028,14 +1106,16 @@ function applyLanguage(lang) {
   document.getElementById("btnFilterSame").textContent = t.btnSame;
   document.getElementById("btnEdit").textContent = t.btnEdit;
   if (document.getElementById("btnUndo")) document.getElementById("btnUndo").textContent = t.btnUndo;
+  if (document.getElementById("btnCopySelLeft")) document.getElementById("btnCopySelLeft").textContent = t.btnCopySelL;
+  if (document.getElementById("btnCopySelRight")) document.getElementById("btnCopySelRight").textContent = t.btnCopySelR;
   document.getElementById("btnSaveRight").textContent = t.btnSaveR;
 
   const tbBtns = document.querySelectorAll(".toolbar .tb-btn");
   if (tbBtns[3]) tbBtns[3].textContent = t.btnPrev;
   if (tbBtns[4]) tbBtns[4].textContent = t.btnNext;
-  if (tbBtns[7]) tbBtns[7].textContent = t.btnCopyR;
-  if (tbBtns[8]) tbBtns[8].textContent = t.btnCopyL;
-  if (tbBtns[9]) tbBtns[9].textContent = t.btnSaveL;
+  if (tbBtns[9]) tbBtns[9].textContent = t.btnCopyR;
+  if (tbBtns[10]) tbBtns[10].textContent = t.btnCopyL;
+  if (tbBtns[11]) tbBtns[11].textContent = t.btnSaveL;
 
 
   document.getElementById("tab-text").textContent = t.tabText;

@@ -1,4 +1,4 @@
-# WebCompare (Wistron Compare Web Edition) - V1.00.12
+# WebCompare (Wistron Compare Web Edition) - V1.00.13
 
 A lightweight, single-file web clone of **Wistron Compare** built with pure HTML, CSS, and JavaScript. Designed to be deployed directly on **GitHub Pages** with zero build tools or backend required.
 
@@ -6,7 +6,7 @@ A lightweight, single-file web clone of **Wistron Compare** built with pure HTML
 - **Text Compare**: Side-by-side LCS-based diff with line-level and character-level inline highlighting.
 - **Trilingual UI (`繁體中文 / 简体中文 / English`)**: Quick language selector on the right side of the toolbar supporting Traditional Chinese, Simplified Chinese, and English (persisted via `localStorage`).
 - **Drag & Drop Compare (Files & Folders)**: Drag 1 file/folder onto the left or right half of the window, or drag 2 files/folders together to load both sides and compare instantly in Text Compare or Folder Compare.
-- **Bi-directional Merge**: Copy the entire file between panes using the toolbar buttons.
+- **Bi-directional Merge & Copy Selection**: Copy selected text to the Left or Right pane (keeping source intact and undoable), or copy the entire file between panes using the toolbar buttons.
 - **Overview Minimap**: Visual diff marker bar on the left edge with click-to-jump navigation.
 - **Folder Compare**: Load local folders via `Browse Folder...`, view comparison symbols (`=`, `≠`, `<`, `>`), and double-click any file to open it in Text Compare.
 - **Keyboard Shortcuts**:
