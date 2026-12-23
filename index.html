@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebCompare - Wistron Compare Web Edition</title>
+<style>
+  :root {
+    --bg-main: #f0f0f0;
+    --bg-toolbar: #e6e8ec;
+    --bg-pane: #ffffff;
+    --border-color: #a0a0a0;
+    --border-light: #d0d0d0;
+    --text-main: #1a1a1a;
+    --text-muted: #666666;
+    --diff-bg: #ffecec;
+    --diff-text: #c00000;
+    --diff-inline-bg: #ffbaba;
+    --orphan-bg: #ececec;
+    --active-line-border: #3399ff;
+    --gutter-bg: #f4f4f4;
+    --gutter-text: #777777;
+    --btn-hover: #d5e5f5;
+    --btn-active: #b8d3ef;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    font-family: "Segoe UI", Tahoma, "Microsoft JhengHei", sans-serif;
+    font-size: 13px; color: var(--text-main); background: var(--bg-main);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+
+  /* Menu & Toolbar */
+  .menubar {
+    background: #ffffff; border-bottom: 1px solid #d4d4d4;
+    padding: 2px 8px; display: flex; gap: 14px; font-size: 12px; user-select: none;
+  }
+  .menu-item { cursor: pointer; padding: 2px 6px; border-radius: 2px; }
+  .menu-item:hover { background: var(--btn-hover); }
+
+  .toolbar {
+    background: var(--bg-toolbar); border-bottom: 1px solid var(--border-color);
+    padding: 4px 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    user-select: none;
+  }
+  .tb-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 8px; border: 1px solid transparent; border-radius: 3px;
+    background: transparent; color: var(--text-main); font-size: 12px; cursor: pointer;
+  }
+  .tb-btn:hover { background: var(--btn-hover); border-color: #8eb4d9; }
+  .tb-btn.active { background: var(--btn-active); border-color: #5b9bd5; font-weight: 600; }
+  .tb-sep { width: 1px; height: 22px; background: #bdbdbd; margin: 0 4px; }
+
+  /* Tabs */
+  .tabbar {
+    background: #dfe3e8; border-bottom: 1px solid var(--border-color);
+    padding: 4px 8px 0 8px; display: flex; gap: 4px;
+  }
+  .tab {
+    padding: 5px 14px; background: #eceff2; border: 1px solid var(--border-color);
+    border-bottom: none; border-radius: 4px 4px 0 0; cursor: pointer; font-size: 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tab.active { background: var(--bg-main); font-weight: 600; margin-bottom: -1px; padding-bottom: 6px; }
+
+  /* Main Container */
+  .workspace { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .view-panel { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+  .view-panel.active { display: flex; }
+
+  /* Path Bars */
+  .path-row {
+    display: flex; background: var(--bg-main); border-bottom: 1px solid var(--border-color);
+    padding: 4px; gap: 4px; align-items: center;
+  }
+  .path-group { flex: 1; display: flex; align-items: center; gap: 4px; }
+  .path-input {
+    flex: 1; padding: 3px 6px; border: 1px solid var(--border-color);
+    background: #fff; font-family: Consolas, monospace; font-size: 12px;
+  }
+  .browse-btn {
+    padding: 3px 8px; font-size: 12px; border: 1px solid var(--border-color);
+    background: #f5f5f5; cursor: pointer;
+  }
+  .browse-btn:hover { background: var(--btn-hover); }
+
+  /* Text Compare Layout */
+  .compare-container {
+    flex: 1; display: flex; overflow: hidden; position: relative; background: #fff;
+  }
+  .minimap {
+    width: 18px; background: #e8e8e8; border-right: 1px solid var(--border-color);
+    position: relative; cursor: pointer; flex-shrink: 0;
+  }
+  .minimap-mark {
+    position: absolute; left: 2px; right: 2px; min-height: 2px;
+  }
+  .diff-scroll {
+    flex: 1; overflow: auto; font-family: Consolas, "Courier New", monospace; font-size: 12.5px; line-height: 18px;
+  }
+  .diff-table {
+    width: 100%; border-collapse: collapse; table-layout: fixed;
+  }
+  .diff-table td {
+    padding: 0 4px; vertical-align: top; white-space: pre; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ln-col {
+    width: 42px; text-align: right; background: var(--gutter-bg); color: var(--gutter-text);
+    border-right: 1px solid var(--border-light); user-select: none;
+  }
+  .code-col {
+    width: calc(50% - 58px);
+  }
+  .mid-col {
+    width: 32px; text-align: center; background: #eaeaea;
+    border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color);
+    user-select: none; padding: 0 !important;
+  }
+  .copy-arrow {
+    cursor: pointer; display: inline-block; width: 15px; line-height: 16px;
+    font-weight: bold; color: #0055aa; font-size: 11px;
+  }
+  .copy-arrow:hover { background: #cce0ff; color: #002266; }
+
+  tr.diff-row td.code-col.changed { background: var(--diff-bg); color: var(--diff-text); }
+  tr.diff-row td.code-col.empty { background: var(--orphan-bg); background-image: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(0,0,0,0.04) 4px, rgba(0,0,0,0.04) 8px); }
+  tr.active-diff td.code-col { border-top: 1px solid var(--active-line-border); border-bottom: 1px solid var(--active-line-border); }
+  .char-diff { background: var(--diff-inline-bg); font-weight: 600; }
+
+  /* Edit Mode Textareas */
+  .edit-container {
+    flex: 1; display: none; gap: 6px; padding: 4px; background: var(--bg-main);
+  }
+  .edit-container.active { display: flex; }
+  .edit-pane {
+    flex: 1; display: flex; flex-direction: column;
+  }
+  .edit-pane textarea {
+    flex: 1; font-family: Consolas, monospace; font-size: 12.5px; line-height: 18px;
+    padding: 6px; border: 1px solid var(--border-color); resize: none; white-space: pre;
+  }
+
+  /* Folder Compare Layout */
+  .folder-table-wrap { flex: 1; overflow: auto; background: #fff; }
+  .folder-table {
+    width: 100%; border-collapse: collapse; font-size: 12.5px;
+  }
+  .folder-table th {
+    position: sticky; top: 0; background: #eaeaea; border-bottom: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-light); padding: 4px 8px; text-align: left; font-weight: 600;
+  }
+  .folder-table td {
+    padding: 3px 8px; border-bottom: 1px solid #f0f0f0; border-right: 1px solid #f5f5f5;
+  }
+  .folder-table tr:hover { background: #e8f3ff; }
+  .status-col { width: 42px; text-align: center; font-weight: bold; }
+  .status-eq { color: #2a7f2a; }
+  .status-neq { color: #c00000; background: #ffecec; }
+  .status-left { color: #0055aa; }
+  .status-right { color: #8a4baf; }
+  .folder-link { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  .folder-row-name { font-weight: 600; color: #333; }
+
+  /* Status Bar */
+  .statusbar {
+    background: var(--bg-main); border-top: 1px solid var(--border-color);
+    padding: 3px 10px; font-size: 11.5px; color: #444;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .sb-group { display: flex; gap: 16px; }
+</style>
+</head>
+<body>
+
+<div class="menubar">
+  <div class="menu-item" onclick="switchTab('text')">Session</div>
+  <div class="menu-item" onclick="toggleEditMode()">Edit</div>
+  <div class="menu-item" onclick="nextDiff()">Search</div>
+  <div class="menu-item" onclick="setFilter('all')">View</div>
+  <div class="menu-item" onclick="alert('WebCompare - Wistron Compare Web Edition\\nDeployed cleanly as a static site for GitHub Pages.\\nShortcuts:\\nF7: Next Diff\\nShift+F7: Previous Diff\\nCtrl+E: Toggle Edit Mode')">Help</div>
+</div>
+
+<div class="toolbar">
+  <button class="tb-btn active" id="btnFilterAll" onclick="setFilter('all')">All</button>
+  <button class="tb-btn" id="btnFilterDiff" onclick="setFilter('diff')">Diffs</button>
+  <button class="tb-btn" id="btnFilterSame" onclick="setFilter('same')">Same</button>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="prevDiff()" title="Shift+F7">▲ Prev Diff</button>
+  <button class="tb-btn" onclick="nextDiff()" title="F7">▼ Next Diff</button>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
+  <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All to Right</button>
+  <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="downloadSide('left')">💾 Save Left</button>
+  <button class="tb-btn" onclick="downloadSide('right')">💾 Save Right</button>
+</div>
+
+<div class="tabbar">
+  <div class="tab active" id="tab-text" onclick="switchTab('text')">📄 Text Compare</div>
+  <div class="tab" id="tab-folder" onclick="switchTab('folder')">📁 Folder Compare</div>
+</div>
+
+<div class="workspace">
+  <!-- TEXT COMPARE -->
+  <div class="view-panel active" id="panel-text">
+    <div class="path-row">
+      <div class="path-group">
+        <input class="path-input" id="leftPath" value="BIOS_Project_v1/DxeDriver.c" readonly>
+        <input type="file" id="leftFileInput" style="display:none" onchange="loadLocalFile(event, 'left')">
+        <button class="browse-btn" onclick="document.getElementById('leftFileInput').click()">Browse...</button>
+      </div>
+      <div style="width:32px; text-align:center; font-weight:bold;">⇄</div>
+      <div class="path-group">
+        <input class="path-input" id="rightPath" value="BIOS_Project_v2/DxeDriver.c" readonly>
+        <input type="file" id="rightFileInput" style="display:none" onchange="loadLocalFile(event, 'right')">
+        <button class="browse-btn" onclick="document.getElementById('rightFileInput').click()">Browse...</button>
+      </div>
+    </div>
+
+    <div class="compare-container" id="compareView">
+      <div class="minimap" id="minimap" onclick="jumpFromMinimap(event)"></div>
+      <div class="diff-scroll" id="diffScroll">
+        <table class="diff-table" id="diffTable"></table>
+      </div>
+    </div>
+
+    <div class="edit-container" id="editView">
+      <div class="edit-pane">
+        <textarea id="leftEditor"></textarea>
+      </div>
+      <div class="edit-pane">
+        <textarea id="rightEditor"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOLDER COMPARE -->
+  <div class="view-panel" id="panel-folder">
+    <div class="path-row">
+      <div class="path-group">
+        <input class="path-input" id="leftFolderPath" value="BIOS_Project_v1/" readonly>
+        <input type="file" id="leftDirInput" webkitdirectory directory multiple style="display:none" onchange="loadLocalFolder(event, 'left')">
+        <button class="browse-btn" onclick="document.getElementById('leftDirInput').click()">Browse Folder...</button>
+      </div>
+      <div style="width:32px; text-align:center; font-weight:bold;">⇄</div>
+      <div class="path-group">
+        <input class="path-input" id="rightFolderPath" value="BIOS_Project_v2/" readonly>
+        <input type="file" id="rightDirInput" webkitdirectory directory multiple style="display:none" onchange="loadLocalFolder(event, 'right')">
+        <button class="browse-btn" onclick="document.getElementById('rightDirInput').click()">Browse Folder...</button>
+      </div>
+    </div>
+
+    <div class="folder-table-wrap">
+      <table class="folder-table">
+        <thead>
+          <tr>
+            <th style="width:45%">Left File / Folder</th>
+            <th class="status-col">Cmp</th>
+            <th style="width:45%">Right File / Folder</th>
+          </tr>
+        </thead>
+        <tbody id="folderBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <div class="sb-group">
+    <span id="statusDiffs">0 difference(s)</span>
+    <span id="statusMode">View Mode</span>
+  </div>
+  <div class="sb-group">
+    <span>UTF-8</span>
+    <span>WebCompare Static Edition</span>
+  </div>
+</div>
+
+<script>
+// Default sample files (UEFI firmware C code)
+let leftText = `/** @file
+  Sample DXE Driver for Platform Initialization
+**/
+#include <Uefi.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/DebugLib.h>
+
+EFI_STATUS
+EFIAPI
+DxeDriverEntryPoint (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  UINT32  PowerLimit = 15;
+  DEBUG ((DEBUG_INFO, "DXE Driver Init v1.0\\n"));
+
+  if (PowerLimit > 20) {
+    DEBUG ((DEBUG_WARN, "High power limit detected\\n"));
+  }
+
+  return EFI_SUCCESS;
+}`;
+
+let rightText = `/** @file
+  Sample DXE Driver for Platform Initialization
+**/
+#include <Uefi.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/DebugLib.h>
+#include <Library/BaseMemoryLib.h>
+
+EFI_STATUS
+EFIAPI
+DxeDriverEntryPoint (
+  IN EFI_HANDLE        ImageHandle,
+  IN EFI_SYSTEM_TABLE  *SystemTable
+  )
+{
+  UINT32  PowerLimit = 28;
+  DEBUG ((DEBUG_INFO, "DXE Driver Init v2.1\\n"));
+
+  if (PowerLimit > 25) {
+    DEBUG ((DEBUG_WARN, "Turbo PL1 limit active: %dW\\n", PowerLimit));
+  }
+
+  return EFI_SUCCESS;
+}`;
+
+// Default sample folder data
+let leftFiles = {
+  "DxeDriver.c": leftText,
+  "DxeDriver.inf": "[Defines]\n  INF_VERSION = 0x00010005\n  BASE_NAME = DxeDriver\n  VERSION_STRING = 1.0\n",
+  "PlatformCfg.h": "#define PLATFORM_PL1_WATTS 15\n#define PLATFORM_PL2_WATTS 35\n",
+  "LegacyOnly.c": "// Deprecated legacy init\nvoid LegacyInit() {}\n"
+};
+
+let rightFiles = {
+  "DxeDriver.c": rightText,
+  "DxeDriver.inf": "[Defines]\n  INF_VERSION = 0x00010005\n  BASE_NAME = DxeDriver\n  VERSION_STRING = 2.1\n",
+  "PlatformCfg.h": "#define PLATFORM_PL1_WATTS 15\n#define PLATFORM_PL2_WATTS 35\n",
+  "NewThermal.c": "// Added thermal trip monitoring\nvoid ThermalCheck() {}\n"
+};
+
+let currentFilter = 'all';
+let isEditMode = false;
+let diffRows = [];
+let diffIndices = [];
+let currentDiffPos = -1;
+
+// LCS Line Diff
+function computeDiff(aLines, bLines) {
+  const m = aLines.length, n = bLines.length;
+  const dp = Array.from({length: m + 1}, () => new Int32Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (aLines[i] === bLines[j]) dp[i][j] = dp[i+1][j+1] + 1;
+      else dp[i][j] = Math.max(dp[i+1][j], dp[i][j+1]);
+    }
+  }
+  const result = [];
+  let i = 0, j = 0;
+  while (i < m && j < n) {
+    if (aLines[i] === bLines[j]) {
+      result.push({ type: 'same', lNum: i+1, rNum: j+1, left: aLines[i], right: bLines[j] });
+      i++; j++;
+    } else if (dp[i+1][j] >= dp[i][j+1]) {
+      result.push({ type: 'diff', lNum: i+1, rNum: null, left: aLines[i], right: null });
+      i++;
+    } else {
+      result.push({ type: 'diff', lNum: null, rNum: j+1, left: null, right: bLines[j] });
+      j++;
+    }
+  }
+  while (i < m) { result.push({ type: 'diff', lNum: i+1, rNum: null, left: aLines[i], right: null }); i++; }
+  while (j < n) { result.push({ type: 'diff', lNum: null, rNum: j+1, left: null, right: bLines[j] }); j++; }
+
+  // Pair adjacent left-only & right-only diffs for cleaner side-by-side display
+  const paired = [];
+  for (let k = 0; k < result.length; k++) {
+    const cur = result[k];
+    const nxt = result[k+1];
+    if (cur.type === 'diff' && cur.right === null && nxt && nxt.type === 'diff' && nxt.left === null) {
+      paired.push({ type: 'diff', lNum: cur.lNum, rNum: nxt.rNum, left: cur.left, right: nxt.right });
+      k++;
+    } else {
+      paired.push(cur);
+    }
+  }
+  return paired;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function highlightInline(a, b) {
+  if (a === null || b === null) return [a === null ? '' : escapeHtml(a), b === null ? '' : escapeHtml(b)];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length - 1, endB = b.length - 1;
+  while (endA >= start && endB >= start && a[endA] === b[endB]) { endA--; endB--; }
+  const leftHtml = escapeHtml(a.slice(0, start)) +
+    (endA >= start ? `<span class="char-diff">${escapeHtml(a.slice(start, endA+1))}</span>` : '') +
+    escapeHtml(a.slice(endA+1));
+  const rightHtml = escapeHtml(b.slice(0, start)) +
+    (endB >= start ? `<span class="char-diff">${escapeHtml(b.slice(start, endB+1))}</span>` : '') +
+    escapeHtml(b.slice(endB+1));
+  return [leftHtml, rightHtml];
+}
+
+function renderDiff() {
+  const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
+  const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
+  diffRows = computeDiff(aLines, bLines);
+  diffIndices = [];
+
+  const table = document.getElementById('diffTable');
+  let html = '';
+  let diffCount = 0;
+
+  diffRows.forEach((row, idx) => {
+    if (row.type === 'diff') {
+      diffIndices.push(idx);
+      diffCount++;
+    }
+    if (currentFilter === 'diff' && row.type !== 'diff') return;
+    if (currentFilter === 'same' && row.type !== 'same') return;
+
+    const isActive = (diffIndices[currentDiffPos] === idx) ? ' active-diff' : '';
+    const trClass = row.type === 'diff' ? `diff-row${isActive}` : '';
+    let [lContent, rContent] = row.type === 'diff'
+      ? highlightInline(row.left, row.right)
+      : [escapeHtml(row.left || ''), escapeHtml(row.right || '')];
+
+    const lCls = row.type === 'diff' ? (row.left === null ? 'code-col empty' : 'code-col changed') : 'code-col';
+    const rCls = row.type === 'diff' ? (row.right === null ? 'code-col empty' : 'code-col changed') : 'code-col';
+    const mid = row.type === 'diff'
+      ? `<span class="copy-arrow" title="Copy to right" onclick="copyRow(${idx}, 'r')">→</span><span class="copy-arrow" title="Copy to left" onclick="copyRow(${idx}, 'l')">←</span>`
+      : '';
+
+    html += `<tr class="${trClass}" data-idx="${idx}">
+      <td class="ln-col">${row.lNum ?? ''}</td>
+      <td class="${lCls}">${lContent}</td>
+      <td class="mid-col">${mid}</td>
+      <td class="ln-col">${row.rNum ?? ''}</td>
+      <td class="${rCls}">${rContent}</td>
+    </tr>`;
+  });
+
+  table.innerHTML = html;
+  document.getElementById('statusDiffs').textContent = `${diffCount} difference(s)`;
+  renderMinimap();
+}
+
+function renderMinimap() {
+  const mm = document.getElementById('minimap');
+  const total = diffRows.length || 1;
+  let html = '';
+  diffRows.forEach((row, idx) => {
+    if (row.type === 'diff') {
+      const top = (idx / total) * 100;
+      const h = Math.max(100 / total, 1.2);
+      html += `<div class="minimap-mark" style="top:${top}%; height:${h}%; background:#d9534f;"></div>`;
+    }
+  });
+  mm.innerHTML = html;
+}
+
+function jumpFromMinimap(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const ratio = (e.clientY - rect.top) / rect.height;
+  const scroller = document.getElementById('diffScroll');
+  scroller.scrollTop = ratio * scroller.scrollHeight - scroller.clientHeight / 2;
+}
+
+function copyRow(idx, dir) {
+  const row = diffRows[idx];
+  if (!row) return;
+  const aLines = leftText.replace(/\r\n/g, '\n').split('\n');
+  const bLines = rightText.replace(/\r\n/g, '\n').split('\n');
+  if (dir === 'r') {
+    if (row.lNum !== null && row.rNum !== null) bLines[row.rNum - 1] = aLines[row.lNum - 1];
+    else if (row.lNum !== null) bLines.push(aLines[row.lNum - 1]);
+    rightText = bLines.join('\n');
+  } else {
+    if (row.lNum !== null && row.rNum !== null) aLines[row.lNum - 1] = bLines[row.rNum - 1];
+    else if (row.rNum !== null) aLines.push(bLines[row.rNum - 1]);
+    leftText = aLines.join('\n');
+  }
+  renderDiff();
+}
+
+function copyAllLeftToRight() { rightText = leftText; syncEditors(); renderDiff(); }
+function copyAllRightToLeft() { leftText = rightText; syncEditors(); renderDiff(); }
+
+function setFilter(f) {
+  currentFilter = f;
+  ['All','Diff','Same'].forEach(k => document.getElementById('btnFilter'+k).classList.remove('active'));
+  document.getElementById('btnFilter' + f.charAt(0).toUpperCase() + f.slice(1)).classList.add('active');
+  renderDiff();
+}
+
+function nextDiff() {
+  if (!diffIndices.length) return;
+  currentDiffPos = (currentDiffPos + 1) % diffIndices.length;
+  scrollToActiveDiff();
+}
+function prevDiff() {
+  if (!diffIndices.length) return;
+  currentDiffPos = (currentDiffPos - 1 + diffIndices.length) % diffIndices.length;
+  scrollToActiveDiff();
+}
+function scrollToActiveDiff() {
+  renderDiff();
+  const targetIdx = diffIndices[currentDiffPos];
+  const tr = document.querySelector(`tr[data-idx="${targetIdx}"]`);
+  if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function syncEditors() {
+  document.getElementById('leftEditor').value = leftText;
+  document.getElementById('rightEditor').value = rightText;
+}
+
+function toggleEditMode() {
+  isEditMode = !isEditMode;
+  const btn = document.getElementById('btnEdit');
+  if (isEditMode) {
+    syncEditors();
+    document.getElementById('compareView').style.display = 'none';
+    document.getElementById('editView').classList.add('active');
+    btn.classList.add('active');
+    document.getElementById('statusMode').textContent = 'Edit Mode (Click Edit Mode again to re-compare)';
+  } else {
+    leftText = document.getElementById('leftEditor').value;
+    rightText = document.getElementById('rightEditor').value;
+    document.getElementById('editView').classList.remove('active');
+    document.getElementById('compareView').style.display = 'flex';
+    btn.classList.remove('active');
+    document.getElementById('statusMode').textContent = 'View Mode';
+    renderDiff();
+  }
+}
+
+function switchTab(tab) {
+  ['text','folder'].forEach(t => {
+    document.getElementById('tab-'+t).classList.toggle('active', t === tab);
+    document.getElementById('panel-'+t).classList.toggle('active', t === tab);
+  });
+  if (tab === 'folder') renderFolderCompare();
+}
+
+function loadLocalFile(e, side) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (side === 'left') {
+      leftText = reader.result;
+      document.getElementById('leftPath').value = file.name;
+    } else {
+      rightText = reader.result;
+      document.getElementById('rightPath').value = file.name;
+    }
+    if (isEditMode) syncEditors();
+    renderDiff();
+  };
+  reader.readAsText(file);
+}
+
+function loadLocalFolder(e, side) {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  const map = {};
+  let loaded = 0;
+  files.forEach(f => {
+    const key = f.webkitRelativePath || f.name;
+    const reader = new FileReader();
+    reader.onload = () => {
+      map[key] = reader.result;
+      loaded++;
+      if (loaded === files.length) {
+        if (side === 'left') {
+          leftFiles = map;
+          document.getElementById('leftFolderPath').value = key.split('/')[0] + '/';
+        } else {
+          rightFiles = map;
+          document.getElementById('rightFolderPath').value = key.split('/')[0] + '/';
+        }
+        renderFolderCompare();
+      }
+    };
+    reader.readAsText(f);
+  });
+}
+
+function renderFolderCompare() {
+  const keys = Array.from(new Set([...Object.keys(leftFiles), ...Object.keys(rightFiles)])).sort();
+  const tbody = document.getElementById('folderBody');
+  let html = '';
+  keys.forEach(k => {
+    const inL = k in leftFiles;
+    const inR = k in rightFiles;
+    let sym = '=', cls = 'status-eq';
+    if (inL && !inR) { sym = '<'; cls = 'status-left'; }
+    else if (!inL && inR) { sym = '>'; cls = 'status-right'; }
+    else if (leftFiles[k] !== rightFiles[k]) { sym = '≠'; cls = 'status-neq'; }
+
+    html += `<tr ondblclick="openFolderFile('${escapeHtml(k)}')" style="cursor:pointer;">
+      <td>${inL ? '📄 ' + escapeHtml(k) : ''}</td>
+      <td class="status-col ${cls}">${sym}</td>
+      <td>${inR ? '📄 ' + escapeHtml(k) : ''}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+}
+
+function openFolderFile(k) {
+  leftText = leftFiles[k] ?? '';
+  rightText = rightFiles[k] ?? '';
+  document.getElementById('leftPath').value = k;
+  document.getElementById('rightPath').value = k;
+  switchTab('text');
+  renderDiff();
+}
+
+function downloadSide(side) {
+  const content = side === 'left' ? leftText : rightText;
+  const name = document.getElementById(side === 'left' ? 'leftPath' : 'rightPath').value.split('/').pop() || (side + '.txt');
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.key === 'F7') {
+    e.preventDefault();
+    if (e.shiftKey) prevDiff(); else nextDiff();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'e') {
+    e.preventDefault();
+    toggleEditMode();
+  }
+});
+
+// Init
+renderDiff();
+renderFolderCompare();
+</script>
+</body>
+</html>
