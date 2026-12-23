@@ -1,4 +1,4 @@
-# WebCompare (Wistron Compare Web Edition) - V1.00.16
+# WebCompare (Wistron Compare Web Edition) - V1.00.17
 
 A lightweight, single-file web clone of **Wistron Compare** built with pure HTML, CSS, and JavaScript. Designed to be deployed directly on **GitHub Pages** with zero build tools or backend required.
 

@@ -223,7 +223,7 @@
   <div class="menu-item" onclick="setFilter('all')">View</div>
   <div class="menu-item" onclick="alert(I18N[currentLang].helpText)">Help</div>
   <div class="menubar-spacer"></div>
-  <div class="app-version" id="appVersionBadge">V1.00.16</div>
+  <div class="app-version" id="appVersionBadge">V1.00.17</div>
 </div>
 
 <div class="toolbar">
@@ -236,10 +236,10 @@
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnEdit" onclick="toggleEditMode()" title="Ctrl+E">✎ Edit Mode</button>
   <button class="tb-btn" id="btnUndo" onclick="undoAction()" title="Ctrl+Z" disabled>↩ Undo</button>
-  <button class="tb-btn" id="btnCopySelLeft" onclick="copySelection('l')" title="Copy selected text to Left" disabled>← Copy Selection to Left</button>
-  <button class="tb-btn" id="btnCopySelRight" onclick="copySelection('r')" title="Copy selected text to Right" disabled>→ Copy Selection to Right</button>
-  <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All to Right</button>
-  <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All to Left</button>
+  <button class="tb-btn" id="btnCopySelLeft" onclick="copySelection('l')" title="Copy selected text to Left" disabled>← Copy Sel</button>
+  <button class="tb-btn" id="btnCopySelRight" onclick="copySelection('r')" title="Copy selected text to Right" disabled>→ Copy Sel</button>
+  <button class="tb-btn" onclick="copyAllLeftToRight()">→ Copy All</button>
+  <button class="tb-btn" onclick="copyAllRightToLeft()">← Copy All</button>
   <div class="tb-sep"></div>
   <button class="tb-btn" onclick="downloadSide('left')">💾 Save Left</button>
   <button class="tb-btn" id="btnSaveRight" onclick="downloadSide('right')">💾 Save Right</button>
@@ -1050,7 +1050,7 @@ document.addEventListener('drop', async e => {
 });
 
 // App Version (increment here to update both top-right badge & Help dialog)
-const APP_VERSION = "V1.00.16";
+const APP_VERSION = "V1.00.17";
 
 // Trilingual I18N (Traditional Chinese, Simplified Chinese & English)
 const I18N = {
@@ -1065,13 +1065,13 @@ const I18N = {
     btnNext: "▼ 下一差異",
     btnEdit: "✎ 編輯模式",
     btnUndo: "↩ 上一步",
-    btnCopySelL: "← 複製選取到左側",
-    btnCopySelR: "→ 複製選取到右側",
+    btnCopySelL: "← 複製選取",
+    btnCopySelR: "複製選取 →",
     alertCopySelLeft: "請先在右側編輯區選取要複製的文字！",
     alertCopySelRight: "請先在左側編輯區選取要複製的文字！",
     alertCopySelAny: "請先圈選要複製的文字！",
-    btnCopyR: "→ 全部複製到右側",
-    btnCopyL: "← 全部複製到左側",
+    btnCopyR: "全部複製 →",
+    btnCopyL: "← 全部複製",
     btnSaveL: "💾 儲存左側",
     btnSaveR: "💾 儲存右側",
     tabText: "📄 文字比對",
@@ -1100,13 +1100,13 @@ const I18N = {
     btnNext: "▼ 下一差异",
     btnEdit: "✎ 编辑模式",
     btnUndo: "↩ 上一步",
-    btnCopySelL: "← 複製選取到左側",
-    btnCopySelR: "→ 複製選取到右側",
+    btnCopySelL: "← 複製選取",
+    btnCopySelR: "複製選取 →",
     alertCopySelLeft: "請先在右側編輯區選取要複製的文字！",
     alertCopySelRight: "請先在左側編輯區選取要複製的文字！",
     alertCopySelAny: "請先圈選要複製的文字！",
-    btnCopyR: "→ 全部复制到右侧",
-    btnCopyL: "← 全部复制到左侧",
+    btnCopyR: "全部复制 →",
+    btnCopyL: "← 全部复制",
     btnSaveL: "💾 保存左侧",
     btnSaveR: "💾 保存右侧",
     tabText: "📄 文本比较",
@@ -1135,13 +1135,13 @@ const I18N = {
     btnNext: "▼ Next Diff",
     btnEdit: "✎ Edit Mode",
     btnUndo: "↩ Undo",
-    btnCopySelL: "← Copy Sel to Left",
-    btnCopySelR: "→ Copy Sel to Right",
+    btnCopySelL: "← Copy Sel",
+    btnCopySelR: "Copy Sel →",
     alertCopySelLeft: "Please select text in the Right pane first!",
     alertCopySelRight: "Please select text in the Left pane first!",
     alertCopySelAny: "Please select text to copy first!",
-    btnCopyR: "→ Copy All to Right",
-    btnCopyL: "← Copy All to Left",
+    btnCopyR: "Copy All →",
+    btnCopyL: "← Copy All",
     btnSaveL: "💾 Save Left",
     btnSaveR: "💾 Save Right",
     tabText: "📄 Text Compare",
